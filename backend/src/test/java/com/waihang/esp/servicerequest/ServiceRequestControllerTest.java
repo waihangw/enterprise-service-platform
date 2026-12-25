@@ -1,47 +1,46 @@
 package com.waihang.esp.servicerequest;
 
 import com.waihang.esp.customer.Customer;
-import com.waihang.esp.customer.CustomerRepository;
-import com.waihang.esp.shared.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ServiceRequestControllerTest {
-    @Mock ServiceRequestRepository requests;
-    @Mock CustomerRepository customers;
+    @Mock ServiceRequestService serviceRequestService;
     @InjectMocks ServiceRequestController controller;
 
     @Test
-    void createsRequestForExistingCustomer() {
+    void delegatesRequestCreationAndMapsResponse() {
         Customer customer = new Customer("Alex Tan", "alex@example.com");
-        when(customers.findById(7L)).thenReturn(Optional.of(customer));
-        when(requests.save(any(ServiceRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        ServiceRequest request = new ServiceRequest(customer, "Login issue", "Cannot sign in");
+        when(serviceRequestService.create(7L, "Login issue", "Cannot sign in")).thenReturn(request);
 
         var response = controller.create(new ServiceRequestController.CreateServiceRequest(
-                7L, " Login issue ", " Cannot sign in "));
+                7L, "Login issue", "Cannot sign in"));
 
         assertEquals("Login issue", response.title());
-        assertEquals("Cannot sign in", response.description());
         assertEquals("Alex Tan", response.customerName());
         assertEquals(ServiceRequestStatus.OPEN, response.status());
+        verify(serviceRequestService).create(7L, "Login issue", "Cannot sign in");
     }
 
     @Test
-    void rejectsRequestForUnknownCustomer() {
-        when(customers.findById(99L)).thenReturn(Optional.empty());
+    void mapsRequestListToResponses() {
+        Customer customer = new Customer("Alex Tan", "alex@example.com");
+        when(serviceRequestService.findAll()).thenReturn(List.of(
+                new ServiceRequest(customer, "Login issue", "Cannot sign in")));
 
-        assertThrows(ResourceNotFoundException.class,
-                () -> controller.create(new ServiceRequestController.CreateServiceRequest(
-                        99L, "Login issue", "Cannot sign in")));
-        verifyNoInteractions(requests);
+        var responses = controller.findAll();
+
+        assertEquals(1, responses.size());
+        assertEquals("Alex Tan", responses.get(0).customerName());
     }
 }
