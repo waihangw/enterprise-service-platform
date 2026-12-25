@@ -32,7 +32,7 @@ public class ServiceRequestService {
     }
 
     public ServiceRequest changeStatus(Long requestId, ServiceRequestStatus target, String note) {
-        ServiceRequest request = requests.findById(requestId)
+        ServiceRequest request = requests.findByIdWithCustomer(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Service request not found: " + requestId));
         ServiceRequestStatus previous = request.changeStatus(target);
         ServiceRequest saved = requests.save(request);
