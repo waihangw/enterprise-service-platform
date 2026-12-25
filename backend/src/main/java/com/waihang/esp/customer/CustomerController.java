@@ -13,25 +13,21 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/customers")
 public class CustomerController {
-    private final CustomerRepository customers;
+    private final CustomerService customerService;
 
-    public CustomerController(CustomerRepository customers) {
-        this.customers = customers;
+    public CustomerController(CustomerService customerService) {
+        this.customerService = customerService;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerResponse create(@Valid @RequestBody CreateCustomerRequest request) {
-        if (customers.existsByEmailIgnoreCase(request.email())) {
-            throw new DuplicateResourceException("A customer with this email already exists.");
-        }
-        Customer saved = customers.save(new Customer(request.name().trim(), request.email().trim().toLowerCase()));
-        return CustomerResponse.from(saved);
+        return CustomerResponse.from(customerService.create(request.name(), request.email()));
     }
 
     @GetMapping
     public List<CustomerResponse> findAll() {
-        return customers.findAll().stream().map(CustomerResponse::from).toList();
+        return customerService.findAll().stream().map(CustomerResponse::from).toList();
     }
 
     public record CreateCustomerRequest(
