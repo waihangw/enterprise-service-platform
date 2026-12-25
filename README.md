@@ -27,6 +27,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Persist versioned service-request integration events in a transactional outbox
 - Publish versioned outbox envelopes to Kafka with retry tracking and duplicate-safe event IDs
 - Consume Kafka events and record processed event IDs atomically, making duplicate delivery safe
+- Retry failed Kafka deliveries with bounded backoff and route exhausted messages to a dedicated dead-letter topic (`.DLT`)
 - Validate request payloads and return consistent API errors
 - Manage PostgreSQL schema with Flyway migrations
 - Register accounts with BCrypt-hashed passwords and issue short-lived JWT access tokens
@@ -46,7 +47,7 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
 - **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
 
-The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope and used as the Kafka message key. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Failed sends remain pending and have their attempt count and last error recorded.
+The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope and used as the Kafka message key. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Consumer failures are retried twice by default with a one-second fixed delay; after retries are exhausted, the original message and diagnostic headers are published to the source topic's `.DLT` companion topic. Retry count, delay and DLT suffix are configurable through environment variables. Failed sends remain pending and have their attempt count and last error recorded.
 - **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
@@ -57,7 +58,7 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions, audit history and transactional outbox persistence.
 - Outbox publisher unit tests verify broker acknowledgement handling and retry recording.
-- Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption and prove duplicate delivery is persisted only once.
+- Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption, prove duplicate delivery is persisted only once, and verify malformed events reach the dead-letter topic after retry handling.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
 - Latest verified CI run: **32 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #80](https://github.com/waihangw/enterprise-service-platform/actions/runs/51770392861)).
 - Latest JaCoCo coverage across the backend: **96.26% line** (283/294), **97.35% instruction** (1,430/1,469), **94.44% branch** (34/36), and **94.49% method** (120/127). The report is available as the `backend-jacoco-report` artifact in run #80.
