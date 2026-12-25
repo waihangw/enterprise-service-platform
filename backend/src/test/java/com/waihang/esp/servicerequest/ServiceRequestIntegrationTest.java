@@ -20,7 +20,7 @@ import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "app.outbox.publisher.enabled=false")
+@SpringBootTest(properties = {"app.outbox.publisher.enabled=false", "app.kafka.consumer.enabled=false"})
 @AutoConfigureMockMvc
 @WithMockUser(roles = "ADMIN")
 class ServiceRequestIntegrationTest {
