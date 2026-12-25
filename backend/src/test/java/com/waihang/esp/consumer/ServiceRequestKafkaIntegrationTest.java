@@ -23,7 +23,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = "app.outbox.publisher.enabled=false")
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class ServiceRequestKafkaIntegrationTest {
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer(
