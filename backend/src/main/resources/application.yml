@@ -31,7 +31,6 @@ server:
 app:
   kafka:
     service-request-topic: ${SERVICE_REQUEST_TOPIC:service-request-events}
-  kafka:
     consumer:
       enabled: ${KAFKA_CONSUMER_ENABLED:true}
   outbox:
