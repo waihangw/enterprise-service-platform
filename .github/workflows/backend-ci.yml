@@ -22,6 +22,8 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Verify Docker is available for Testcontainers
+        run: docker info
       - name: Build, test and generate coverage
         working-directory: backend
         run: mvn --batch-mode clean verify
