@@ -48,7 +48,7 @@ class ServiceRequestServiceTest {
     void changesStatusAndRecordsAuditEntry() {
         Customer customer = new Customer("Alex Tan", "alex@example.com");
         ServiceRequest request = new ServiceRequest(customer, "Login issue", "Cannot sign in");
-        when(requests.findById(7L)).thenReturn(Optional.of(request));
+        when(requests.findByIdWithCustomer(7L)).thenReturn(Optional.of(request));
         when(requests.save(request)).thenReturn(request);
 
         ServiceRequest changed = service.changeStatus(7L, ServiceRequestStatus.IN_PROGRESS, "Assigned");
