@@ -33,6 +33,10 @@ app:
     service-request-topic: ${SERVICE_REQUEST_TOPIC:service-request-events}
     consumer:
       enabled: ${KAFKA_CONSUMER_ENABLED:true}
+      retry:
+        interval-ms: ${KAFKA_RETRY_INTERVAL_MS:1000}
+        max-attempts: ${KAFKA_RETRY_MAX_ATTEMPTS:2}
+      dead-letter-suffix: ${KAFKA_DLT_SUFFIX:.DLT}
   outbox:
     publisher:
       enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
