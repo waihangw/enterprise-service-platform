@@ -31,18 +31,40 @@ public class ServiceRequestController {
         return serviceRequestService.findAll().stream().map(ServiceRequestResponse::from).toList();
     }
 
+    @PatchMapping("/{requestId}/status")
+    public ServiceRequestResponse changeStatus(@PathVariable Long requestId,
+                                               @Valid @RequestBody ChangeStatusRequest request) {
+        return ServiceRequestResponse.from(serviceRequestService.changeStatus(
+                requestId, request.status(), request.note()));
+    }
+
+    @GetMapping("/{requestId}/history")
+    public List<StatusHistoryResponse> history(@PathVariable Long requestId) {
+        return serviceRequestService.findHistory(requestId).stream().map(StatusHistoryResponse::from).toList();
+    }
+
     public record CreateServiceRequest(
             @NotNull Long customerId,
             @NotBlank @Size(max = 160) String title,
             @NotBlank @Size(max = 2000) String description) {}
 
-    public record ServiceRequestResponse(
-            Long id, Long customerId, String customerName, String title,
-            String description, ServiceRequestStatus status, Instant createdAt) {
+    public record ChangeStatusRequest(@NotNull ServiceRequestStatus status,
+                                      @Size(max = 500) String note) {}
+
+    public record ServiceRequestResponse(Long id, Long customerId, String customerName, String title,
+            String description, ServiceRequestStatus status, long version, Instant createdAt) {
         static ServiceRequestResponse from(ServiceRequest request) {
-            return new ServiceRequestResponse(
-                    request.getId(), request.getCustomer().getId(), request.getCustomer().getName(),
-                    request.getTitle(), request.getDescription(), request.getStatus(), request.getCreatedAt());
+            return new ServiceRequestResponse(request.getId(), request.getCustomer().getId(),
+                    request.getCustomer().getName(), request.getTitle(), request.getDescription(),
+                    request.getStatus(), request.getVersion(), request.getCreatedAt());
+        }
+    }
+
+    public record StatusHistoryResponse(Long id, ServiceRequestStatus previousStatus,
+            ServiceRequestStatus newStatus, String note, Instant changedAt) {
+        static StatusHistoryResponse from(ServiceRequestStatusHistory entry) {
+            return new StatusHistoryResponse(entry.getId(), entry.getPreviousStatus(),
+                    entry.getNewStatus(), entry.getNote(), entry.getChangedAt());
         }
     }
 }
