@@ -1,5 +1,7 @@
 package com.waihang.esp.outbox;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -11,22 +13,29 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OutboxPublisherTest {
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     @Test
-    void marksEventPublishedOnlyAfterKafkaAcknowledges() {
+    void marksEventPublishedOnlyAfterKafkaAcknowledgesAndSendsEnvelope() throws Exception {
         OutboxEvent event = OutboxEvent.pending("ServiceRequest", 42L,
-                "service-request.created.v1", 1, "{}");
+                "service-request.created.v1", 1, "{\"status\":\"OPEN\"}");
         OutboxEventRepository repository = mock(OutboxEventRepository.class);
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(repository.lockNextPendingBatch(50)).thenReturn(List.of(event));
-        when(kafka.send("service-request-events", event.getId().toString(), "{}"))
+        when(kafka.send(eq("service-request-events"), eq(event.getId().toString()), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
-        new OutboxPublisher(repository, kafka, "service-request-events", 50).publishPendingEvents();
+        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50).publishPendingEvents();
 
         assertNotNull(event.getPublishedAt());
         assertEquals(0, event.getAttempts());
-        verify(kafka).send("service-request-events", event.getId().toString(), "{}");
+        var captor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(kafka).send(eq("service-request-events"), eq(event.getId().toString()), captor.capture());
+        JsonNode envelope = objectMapper.readTree(captor.getValue());
+        assertEquals(event.getId().toString(), envelope.get("eventId").asText());
+        assertEquals("service-request.created.v1", envelope.get("eventType").asText());
+        assertEquals("OPEN", envelope.get("payload").get("status").asText());
     }
 
     @Test
@@ -37,10 +46,10 @@ class OutboxPublisherTest {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(repository.lockNextPendingBatch(50)).thenReturn(List.of(event));
-        when(kafka.send("service-request-events", event.getId().toString(), "{}"))
+        when(kafka.send(eq("service-request-events"), eq(event.getId().toString()), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")));
 
-        new OutboxPublisher(repository, kafka, "service-request-events", 50).publishPendingEvents();
+        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50).publishPendingEvents();
 
         assertNull(event.getPublishedAt());
         assertEquals(1, event.getAttempts());
