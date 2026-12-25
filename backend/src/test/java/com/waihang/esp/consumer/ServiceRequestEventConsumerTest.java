@@ -85,9 +85,12 @@ class ServiceRequestEventConsumerTest {
 
     @Test
     void rejectsEnvelopeWithoutPayload() throws Exception {
-        OutboxMessage event = new OutboxMessage(UUID.randomUUID(), "service-request.created.v1",
-                1, "ServiceRequest", 42L, null);
-        assertThrows(IllegalArgumentException.class, () -> consumer.consume(record(event.eventId(), event)));
+        UUID eventId = UUID.randomUUID();
+        String jsonWithoutPayload = objectMapper.writeValueAsString(
+                java.util.Map.of("eventId", eventId, "eventType", "service-request.created.v1",
+                        "eventVersion", 1, "aggregateType", "ServiceRequest", "aggregateId", 42L));
+        assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(record(eventId, jsonWithoutPayload)));
     }
 
     @Test
