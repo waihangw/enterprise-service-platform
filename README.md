@@ -13,7 +13,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Maven
 - Docker Compose
 - GitHub Actions
-- Planned: Angular, Apache Kafka, Testcontainers
+- Planned: Angular, Apache Kafka
 
 ## Current capabilities
 - Health endpoint
@@ -118,11 +118,29 @@ The default local database configuration is intended for development only. Do no
 }
 ```
 
+### Example: move a request through its lifecycle
+`PATCH /api/service-requests/1/status`
+
+```json
+{
+  "status": "IN_PROGRESS",
+  "note": "Assigned to the support team."
+}
+```
+
+Allowed transitions:
+- `OPEN → IN_PROGRESS`
+- `IN_PROGRESS → RESOLVED`
+- `RESOLVED → IN_PROGRESS` (reopen)
+- `RESOLVED → CLOSED`
+
+Invalid transitions return `409 Conflict`. Every creation and successful status change is recorded in the audit history.
+
 ## Roadmap
 - [x] Spring Boot project foundation and PostgreSQL integration
 - [x] Customer and service-request REST API foundations
 - [x] Unit tests with JUnit 5 and Mockito
-- [x] PostgreSQL integration tests with Testcontainers
+- [x] PostgreSQL integration tests using a dedicated PostgreSQL CI service
 - [x] Request lifecycle rules and transactional audit history
 - [x] Flyway schema migrations and optimistic locking
 - [ ] Kafka event publishing and asynchronous notifications
