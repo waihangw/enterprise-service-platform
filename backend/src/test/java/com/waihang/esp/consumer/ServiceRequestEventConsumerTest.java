@@ -60,6 +60,7 @@ class ServiceRequestEventConsumerTest {
         OutboxMessage event = new OutboxMessage(UUID.randomUUID(), null,
                 1, "ServiceRequest", 42L, JsonNodeFactory.instance.objectNode());
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(record(event.eventId(), event)));
+        verify(processedEvents, never()).recordIfNew(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -67,6 +68,7 @@ class ServiceRequestEventConsumerTest {
         OutboxMessage event = new OutboxMessage(UUID.randomUUID(), "service-request.created.v1",
                 0, "ServiceRequest", 42L, JsonNodeFactory.instance.objectNode());
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(record(event.eventId(), event)));
+        verify(processedEvents, never()).recordIfNew(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -74,6 +76,7 @@ class ServiceRequestEventConsumerTest {
         OutboxMessage event = new OutboxMessage(UUID.randomUUID(), "service-request.created.v1",
                 1, null, 42L, JsonNodeFactory.instance.objectNode());
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(record(event.eventId(), event)));
+        verify(processedEvents, never()).recordIfNew(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -81,6 +84,7 @@ class ServiceRequestEventConsumerTest {
         OutboxMessage event = new OutboxMessage(UUID.randomUUID(), "service-request.created.v1",
                 1, "ServiceRequest", null, JsonNodeFactory.instance.objectNode());
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(record(event.eventId(), event)));
+        verify(processedEvents, never()).recordIfNew(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -91,6 +95,7 @@ class ServiceRequestEventConsumerTest {
                         "eventVersion", 1, "aggregateType", "ServiceRequest", "aggregateId", 42L));
         assertThrows(IllegalArgumentException.class,
                 () -> consumer.consume(record(eventId, jsonWithoutPayload)));
+        verify(processedEvents, never()).recordIfNew(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
