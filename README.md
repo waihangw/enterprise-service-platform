@@ -50,8 +50,8 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run before the security changes: **19 tests passed, 0 failures, 0 errors, 0 skipped**. Security changes are awaiting a fresh CI run.
-- Latest measured coverage: **95.52% line**, **95.65% instruction**, **86.36% branch**, and **92.65% method** coverage.
+- Latest verified CI run: **22 tests passed, 0 failures, 0 errors, 0 skipped** (25 December 2026; [GitHub Actions run](https://github.com/waihangw/enterprise-service-platform/actions/runs/51768080655)).
+- Latest JaCoCo coverage across the backend: **96.98% line** (225/232), **96.36% instruction** (1,192/1,237), **80.00% branch** (24/30), and **93.52% method** (101/108) coverage. Branch coverage is lower following the security addition; the report is available as the `backend-jacoco-report` artifact in the linked CI run.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
 Run tests and generate coverage locally:
