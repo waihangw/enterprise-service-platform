@@ -1,0 +1,40 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Customer, HistoryEntry, ServiceRequest, Status } from './models';
+
+@Injectable({ providedIn: 'root' })
+export class Api {
+  private readonly http = inject(HttpClient);
+
+  customers() {
+    return this.http.get<Customer[]>('/api/customers');
+  }
+
+  createCustomer(body: { name: string; email: string }) {
+    return this.http.post<Customer>('/api/customers', body);
+  }
+
+  requests() {
+    return this.http.get<ServiceRequest[]>('/api/service-requests');
+  }
+
+  createRequest(body: { customerId: number; title: string; description: string }) {
+    return this.http.post<ServiceRequest>('/api/service-requests', body);
+  }
+
+  changeStatus(id: number, status: Status, note: string) {
+    return this.http.patch<ServiceRequest>(`/api/service-requests/${id}/status`, { status, note });
+  }
+
+  history(id: number) {
+    return this.http.get<HistoryEntry[]>(`/api/service-requests/${id}/history`);
+  }
+}
+
+export function errorMessage(error: { status?: number; error?: any }): string {
+  const fields: { field: string; message: string }[] | undefined = error.error?.fieldErrors;
+  if (fields?.length) {
+    return fields.map((f) => `${f.field}: ${f.message}`).join(', ');
+  }
+  return error.error?.message ?? error.error?.detail ?? `Request failed (${error.status ?? 'network'})`;
+}

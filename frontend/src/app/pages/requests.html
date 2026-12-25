@@ -1,0 +1,81 @@
+@if (!auth.isStaff()) {
+  <p class="card">Your account does not have access to service requests. Ask a support administrator.</p>
+} @else {
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="grid">
+    <form class="card" [formGroup]="customerForm" (ngSubmit)="addCustomer()">
+      <h2>New customer</h2>
+      <label>Name <input formControlName="name" /></label>
+      <label>Email <input type="email" formControlName="email" /></label>
+      <button type="submit" [disabled]="customerForm.invalid">Add customer</button>
+    </form>
+
+    <form class="card" [formGroup]="requestForm" (ngSubmit)="addRequest()">
+      <h2>New request</h2>
+      <label>
+        Customer
+        <select formControlName="customerId">
+          <option [ngValue]="0">Select a customer</option>
+          @for (customer of customers(); track customer.id) {
+            <option [ngValue]="customer.id">{{ customer.name }} ({{ customer.email }})</option>
+          }
+        </select>
+      </label>
+      <label>Title <input formControlName="title" /></label>
+      <label>Description <textarea formControlName="description" rows="3"></textarea></label>
+      <button type="submit" [disabled]="requestForm.invalid">Create request</button>
+    </form>
+  </div>
+
+  <section class="card">
+    <h2>Service requests</h2>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Title</th><th>Customer</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        @for (request of requests(); track request.id) {
+          <tr>
+            <td>{{ request.id }}</td>
+            <td>{{ request.title }}</td>
+            <td>{{ request.customerName }}</td>
+            <td><span class="badge" [attr.data-status]="request.status">{{ request.status }}</span></td>
+            <td><button type="button" (click)="select(request)">Open</button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="5">No service requests yet.</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  @if (selected(); as request) {
+    <section class="card">
+      <h2>#{{ request.id }} {{ request.title }}</h2>
+      <p>{{ request.description }}</p>
+      @if (next[request.status].length) {
+        <label>Note <input [formControl]="note" /></label>
+        @for (status of next[request.status]; track status) {
+          <button type="button" [disabled]="note.invalid" (click)="move(request, status)">
+            Move to {{ status }}
+          </button>
+        }
+      }
+      <h3>History</h3>
+      <ul>
+        @for (entry of history(); track entry.id) {
+          <li>
+            {{ entry.changedAt | date: 'medium' }}: {{ entry.previousStatus ?? 'NEW' }} →
+            {{ entry.newStatus }}
+            @if (entry.note) {
+              <em>({{ entry.note }})</em>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}
