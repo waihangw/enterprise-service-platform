@@ -15,7 +15,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Maven
 - Docker Compose
 - GitHub Actions
-- Planned: Angular, Apache Kafka
+- Planned: Angular dashboard
 
 ## Current capabilities
 - Health endpoint
@@ -25,7 +25,8 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Persist status-change audit history
 - Protect updates with optimistic locking
 - Persist versioned service-request integration events in a transactional outbox
-- Publish outbox events to Kafka with retry tracking and duplicate-safe event IDs
+- Publish versioned outbox envelopes to Kafka with retry tracking and duplicate-safe event IDs
+- Consume Kafka events and record processed event IDs atomically, making duplicate delivery safe
 - Validate request payloads and return consistent API errors
 - Manage PostgreSQL schema with Flyway migrations
 - Register accounts with BCrypt-hashed passwords and issue short-lived JWT access tokens
@@ -45,7 +46,7 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
 - **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
 
-The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is used as the Kafka message key so downstream consumers can implement idempotent processing. Failed sends remain pending and have their attempt count and last error recorded.
+The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope and used as the Kafka message key. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Failed sends remain pending and have their attempt count and last error recorded.
 - **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
@@ -55,7 +56,8 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
 - Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions, audit history and transactional outbox persistence.
-- Outbox publisher unit tests verify broker acknowledgement handling and retry recording; Kafka is mocked in the automated test suite.
+- Outbox publisher unit tests verify broker acknowledgement handling and retry recording.
+- Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption and prove duplicate delivery is persisted only once.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
 - Latest verified CI run: **32 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #80](https://github.com/waihangw/enterprise-service-platform/actions/runs/51770392861)).
 - Latest JaCoCo coverage across the backend: **96.26% line** (283/294), **97.35% instruction** (1,430/1,469), **94.44% branch** (34/36), and **94.49% method** (120/127). The report is available as the `backend-jacoco-report` artifact in run #80.
@@ -166,7 +168,7 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - [x] Request lifecycle rules and transactional audit history
 - [x] Flyway schema migrations and optimistic locking
 - [x] Kafka event publishing with a transactional outbox and retry tracking
-- [ ] Consumer-side idempotency and asynchronous notifications
+- [x] Kafka consumer with database-backed idempotency and Testcontainers integration tests\n- [ ] Asynchronous notifications
 - [ ] Angular dashboard and management screens
 - [x] JWT authentication and role-based access control
 - [x] Backend CI pipeline with PostgreSQL integration tests
