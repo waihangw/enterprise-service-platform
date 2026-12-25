@@ -13,9 +13,16 @@ class ServiceRequestStatusTest {
     }
 
     @Test
-    void closedIsTerminalAndOpenCannotSkipWorkflow() {
-        assertFalse(ServiceRequestStatus.CLOSED.canTransitionTo(ServiceRequestStatus.OPEN));
-        assertFalse(ServiceRequestStatus.OPEN.canTransitionTo(ServiceRequestStatus.RESOLVED));
-        assertFalse(ServiceRequestStatus.OPEN.canTransitionTo(ServiceRequestStatus.CLOSED));
+    void rejectsEveryUndefinedLifecycleTransition() {
+        for (ServiceRequestStatus source : ServiceRequestStatus.values()) {
+            for (ServiceRequestStatus target : ServiceRequestStatus.values()) {
+                boolean expected = (source == ServiceRequestStatus.OPEN && target == ServiceRequestStatus.IN_PROGRESS)
+                        || (source == ServiceRequestStatus.IN_PROGRESS && target == ServiceRequestStatus.RESOLVED)
+                        || (source == ServiceRequestStatus.RESOLVED
+                            && (target == ServiceRequestStatus.IN_PROGRESS || target == ServiceRequestStatus.CLOSED));
+                assertEquals(expected, source.canTransitionTo(target),
+                        () -> source + " -> " + target + " should be " + expected);
+            }
+        }
     }
 }
