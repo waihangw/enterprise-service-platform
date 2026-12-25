@@ -5,9 +5,11 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/enterprise_service}
     username: ${DB_USERNAME:esp_user}
     password: ${DB_PASSWORD:esp_local_password}
+  flyway:
+    enabled: true
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
