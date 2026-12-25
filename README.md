@@ -45,7 +45,7 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run: **18 tests passed, 0 failures, 0 errors, 0 skipped**.
+- Latest verified CI run: **19 tests passed, 0 failures, 0 errors, 0 skipped**.
 - Latest measured coverage: **95.52% line**, **95.65% instruction**, **86.36% branch**, and **92.65% method** coverage.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
@@ -128,7 +128,8 @@ The default local database configuration is intended for development only. Do no
 - [ ] Kafka event publishing and asynchronous notifications
 - [ ] Angular dashboard and management screens
 - [ ] Authentication and role-based access control
-- [ ] Dockerised full-stack deployment and CI pipeline
+- [x] Backend CI pipeline with PostgreSQL integration tests
+- [ ] Dockerised full-stack deployment
 - [ ] OpenAPI documentation and architecture diagrams
 
 ## Engineering principles
