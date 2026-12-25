@@ -16,3 +16,8 @@ spring:
         format_sql: true
 server:
   port: ${PORT:8080}
+
+security:
+  jwt:
+    # Development fallback only. Override with a unique secret in every deployed environment.
+    secret: ${JWT_SECRET:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
