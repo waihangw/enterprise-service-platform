@@ -1,8 +1,5 @@
 package com.waihang.esp.servicerequest;
 
-import com.waihang.esp.customer.Customer;
-import com.waihang.esp.customer.CustomerRepository;
-import com.waihang.esp.shared.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,26 +13,22 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/service-requests")
 public class ServiceRequestController {
-    private final ServiceRequestRepository requests;
-    private final CustomerRepository customers;
+    private final ServiceRequestService serviceRequestService;
 
-    public ServiceRequestController(ServiceRequestRepository requests, CustomerRepository customers) {
-        this.requests = requests;
-        this.customers = customers;
+    public ServiceRequestController(ServiceRequestService serviceRequestService) {
+        this.serviceRequestService = serviceRequestService;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ServiceRequestResponse create(@Valid @RequestBody CreateServiceRequest request) {
-        Customer customer = customers.findById(request.customerId())
-                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + request.customerId()));
-        ServiceRequest saved = requests.save(new ServiceRequest(customer, request.title().trim(), request.description().trim()));
-        return ServiceRequestResponse.from(saved);
+        return ServiceRequestResponse.from(serviceRequestService.create(
+                request.customerId(), request.title(), request.description()));
     }
 
     @GetMapping
     public List<ServiceRequestResponse> findAll() {
-        return requests.findAll().stream().map(ServiceRequestResponse::from).toList();
+        return serviceRequestService.findAll().stream().map(ServiceRequestResponse::from).toList();
     }
 
     public record CreateServiceRequest(
