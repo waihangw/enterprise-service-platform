@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: esp-postgres
+    environment:
+      POSTGRES_DB: enterprise_service
+      POSTGRES_USER: esp_user
+      POSTGRES_PASSWORD: esp_local_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - esp-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U esp_user -d enterprise_service"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  esp-postgres-data:
