@@ -9,6 +9,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 ## Technology
 - Java 21, Spring Boot 3.4
 - Spring Web, Spring Data JPA, Bean Validation
+- Spring Security, OAuth2 Resource Server, JWT (HMAC-SHA256), BCrypt password hashing
 - PostgreSQL
 - Maven
 - Docker Compose
@@ -24,6 +25,8 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Protect updates with optimistic locking
 - Validate request payloads and return consistent API errors
 - Manage PostgreSQL schema with Flyway migrations
+- Register accounts with BCrypt-hashed passwords and issue short-lived JWT access tokens
+- Enforce stateless, role-based API access (`USER`, `SUPPORT`, `ADMIN`); public registration can only create `USER` accounts
 
 ## Architecture
 
@@ -36,6 +39,7 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **Audit trail:** each request creation and status transition is recorded in the same transaction.
 - **Concurrency:** service requests use JPA optimistic locking to avoid silent lost updates.
 - **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
+- **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
 - **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
@@ -43,9 +47,10 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 ### Test strategy
 
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
+- Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run: **19 tests passed, 0 failures, 0 errors, 0 skipped**.
+- Latest verified CI run before the security changes: **19 tests passed, 0 failures, 0 errors, 0 skipped**. Security changes are awaiting a fresh CI run.
 - Latest measured coverage: **95.52% line**, **95.65% instruction**, **86.36% branch**, and **92.65% method** coverage.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
@@ -93,7 +98,9 @@ The default local database configuration is intended for development only. Do no
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/health` | Health check |
+| GET | `/api/health` | Public health check |
+| POST | `/api/auth/register` | Register a standard user account |
+| POST | `/api/auth/token` | Authenticate and issue a JWT (30-minute expiry) |
 | POST | `/api/customers` | Create a customer |
 | GET | `/api/customers` | List customers |
 | POST | `/api/service-requests` | Create a service request |
@@ -136,6 +143,14 @@ Allowed transitions:
 
 Invalid transitions return `409 Conflict`. Every creation and successful status change is recorded in the audit history.
 
+## Authentication and authorisation
+
+- Register: `POST /api/auth/register` with `fullName`, `email`, and a password of at least 12 characters.
+- Login: `POST /api/auth/token` with `email` and `password`; use the returned access token as `Authorization: Bearer <token>`.
+- Public registration always assigns `USER`. Elevated `SUPPORT` and `ADMIN` roles must be provisioned by a trusted operator; clients cannot request them during registration.
+- `USER` can create service requests. `SUPPORT` and `ADMIN` can manage customers and service requests.
+- Set a unique, randomly generated Base64 JWT signing key of at least 256 bits using `JWT_SECRET`. The checked-in fallback is for local development only and must never be used in production.
+
 ## Roadmap
 - [x] Spring Boot project foundation and PostgreSQL integration
 - [x] Customer and service-request REST API foundations
@@ -145,7 +160,7 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - [x] Flyway schema migrations and optimistic locking
 - [ ] Kafka event publishing and asynchronous notifications
 - [ ] Angular dashboard and management screens
-- [ ] Authentication and role-based access control
+- [x] JWT authentication and role-based access control
 - [x] Backend CI pipeline with PostgreSQL integration tests
 - [ ] Dockerised full-stack deployment
 - [ ] OpenAPI documentation and architecture diagrams
