@@ -18,7 +18,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Angular 22 dashboard (TypeScript, Vitest)
 
 ## Current capabilities
-- Angular dashboard: sign in, add customers, create requests, change status and view history
+- Angular dashboard: a status board with drag and drop, search, customer and request forms, and a detail panel with history
 - Health endpoint
 - Create and list customers
 - Create and list service requests

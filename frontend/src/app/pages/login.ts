@@ -8,18 +8,31 @@ import { Auth } from '../core/auth';
   selector: 'app-login',
   imports: [ReactiveFormsModule],
   template: `
-    <form class="card narrow" [formGroup]="form" (ngSubmit)="submit()">
-      <h2>Sign in</h2>
-      <label>Email <input type="email" formControlName="email" autocomplete="username" /></label>
-      <label>
-        Password
-        <input type="password" formControlName="password" autocomplete="current-password" />
-      </label>
-      @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
-      }
-      <button type="submit" [disabled]="form.invalid || busy()">Sign in</button>
-    </form>
+    <div class="signin">
+      <section class="intro">
+        <h2>Every request, from open to closed.</h2>
+        <ol>
+          <li data-status="OPEN">Open</li>
+          <li data-status="IN_PROGRESS">In progress</li>
+          <li data-status="RESOLVED">Resolved</li>
+          <li data-status="CLOSED">Closed</li>
+        </ol>
+      </section>
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <h2>Sign in</h2>
+        <label>Email <input type="email" formControlName="email" autocomplete="username" /></label>
+        <label>
+          Password
+          <input type="password" formControlName="password" autocomplete="current-password" />
+        </label>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <button type="submit" [disabled]="form.invalid || busy()">
+          {{ busy() ? 'Signing in' : 'Sign in' }}
+        </button>
+      </form>
+    </div>
   `,
 })
 export class Login {

@@ -57,9 +57,21 @@ describe('dashboard', () => {
     await fixture.whenStable();
 
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain('Move to IN_PROGRESS');
-    expect(text).toContain('Move to CLOSED');
-    expect(text).not.toContain('Move to RESOLVED');
+    expect(text).toContain('Move to In progress');
+    expect(text).toContain('Move to Closed');
+    expect(text).not.toContain('Move to Resolved');
+  });
+
+  it('allows dropping a card only on a valid next column', () => {
+    signIn('SUPPORT');
+    const component = TestBed.createComponent(Requests).componentInstance;
+    component.dragged.set({
+      id: 1, customerId: 1, customerName: 'Alex', title: 'Login', description: 'x',
+      status: 'OPEN', createdAt: '2026-01-01T00:00:00Z',
+    });
+
+    expect(component.canDrop('IN_PROGRESS')).toBe(true);
+    expect(component.canDrop('CLOSED')).toBe(false);
   });
 
   it('turns both backend error shapes into a message', () => {

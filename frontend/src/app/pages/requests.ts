@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Api, errorMessage } from '../core/api';
 import { Auth } from '../core/auth';
@@ -9,6 +10,7 @@ import { Customer, HistoryEntry, NEXT_STATUSES, ServiceRequest, Status } from '.
   selector: 'app-requests',
   imports: [ReactiveFormsModule, DatePipe],
   templateUrl: './requests.html',
+  host: { '(document:keydown.escape)': 'close()' },
 })
 export class Requests implements OnInit {
   private readonly api = inject(Api);
@@ -21,6 +23,28 @@ export class Requests implements OnInit {
   readonly selected = signal<ServiceRequest | null>(null);
   readonly history = signal<HistoryEntry[]>([]);
   readonly error = signal('');
+  readonly loading = signal(false);
+  readonly notice = signal('');
+  readonly dragged = signal<ServiceRequest | null>(null);
+
+  readonly columns: { status: Status; label: string }[] = [
+    { status: 'OPEN', label: 'Open' },
+    { status: 'IN_PROGRESS', label: 'In progress' },
+    { status: 'RESOLVED', label: 'Resolved' },
+    { status: 'CLOSED', label: 'Closed' },
+  ];
+  readonly search = this.fb.control('');
+  private readonly query = toSignal(this.search.valueChanges, { initialValue: '' });
+  readonly board = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const matches = this.requests().filter((r) =>
+      `#${r.id} ${r.title} ${r.customerName}`.toLowerCase().includes(q),
+    );
+    return this.columns.map((c) => ({ ...c, items: matches.filter((r) => r.status === c.status) }));
+  });
+
+  private readonly requestDialog = viewChild<ElementRef<HTMLDialogElement>>('requestDialog');
+  private readonly customerDialog = viewChild<ElementRef<HTMLDialogElement>>('customerDialog');
 
   readonly customerForm = this.fb.group({
     name: ['', [Validators.required, Validators.maxLength(120)]],
@@ -41,8 +65,52 @@ export class Requests implements OnInit {
     }
   }
 
+  label(status: Status) {
+    return this.columns.find((c) => c.status === status)!.label;
+  }
+
+  open(dialog: 'request' | 'customer') {
+    this.error.set('');
+    const ref = dialog === 'request' ? this.requestDialog() : this.customerDialog();
+    ref?.nativeElement.showModal();
+  }
+
+  close() {
+    this.selected.set(null);
+  }
+
+  canDrop(status: Status) {
+    const request = this.dragged();
+    return !!request && this.next[request.status].includes(status);
+  }
+
+  dragStart(event: DragEvent, request: ServiceRequest) {
+    // Firefox only starts a drag when some data is attached.
+    event.dataTransfer?.setData('text/plain', String(request.id));
+    this.dragged.set(request);
+  }
+
+  drop(event: DragEvent, status: Status) {
+    event.preventDefault();
+    const request = this.dragged();
+    if (request && this.canDrop(status)) {
+      this.move(request, status);
+    }
+    this.dragged.set(null);
+  }
+
   load() {
-    this.api.requests().subscribe({ next: (r) => this.requests.set(r), error: (e) => this.fail(e) });
+    this.loading.set(true);
+    this.api.requests().subscribe({
+      next: (r) => {
+        this.requests.set(r);
+        this.loading.set(false);
+      },
+      error: (e) => {
+        this.loading.set(false);
+        this.fail(e);
+      },
+    });
     this.api.customers().subscribe({ next: (c) => this.customers.set(c), error: (e) => this.fail(e) });
   }
 
@@ -53,6 +121,8 @@ export class Requests implements OnInit {
         this.customers.update((all) => [...all, customer]);
         this.requestForm.patchValue({ customerId: customer.id });
         this.customerForm.reset();
+        this.customerDialog()?.nativeElement.close();
+        this.notice.set(`Added ${customer.name}`);
       },
       error: (e) => this.fail(e),
     });
@@ -63,6 +133,8 @@ export class Requests implements OnInit {
     this.api.createRequest(this.requestForm.getRawValue()).subscribe({
       next: () => {
         this.requestForm.reset();
+        this.requestDialog()?.nativeElement.close();
+        this.notice.set('Request created');
         this.load();
       },
       error: (e) => this.fail(e),
@@ -77,13 +149,22 @@ export class Requests implements OnInit {
   }
 
   move(request: ServiceRequest, status: Status) {
+    // Closed is final in the backend, so confirm before a button press or a drop commits it.
+    if (status === 'CLOSED' && !confirm(`Close #${request.id}? A closed request cannot be reopened.`)) {
+      return;
+    }
     this.error.set('');
-    this.api.changeStatus(request.id, status, this.note.value).subscribe({
+    // The note belongs to the request open in the panel, not to a dragged card.
+    const note = this.selected()?.id === request.id ? this.note.value : '';
+    this.api.changeStatus(request.id, status, note).subscribe({
       next: (updated) => {
         this.requests.update((all) => all.map((r) => (r.id === updated.id ? updated : r)));
-        this.selected.set(updated);
-        this.note.reset();
-        this.loadHistory(updated.id);
+        this.notice.set(`#${updated.id} moved to ${this.label(updated.status)}`);
+        if (this.selected()?.id === updated.id) {
+          this.selected.set(updated);
+          this.note.reset();
+          this.loadHistory(updated.id);
+        }
       },
       error: (e) => {
         this.fail(e);
