@@ -42,8 +42,9 @@ app:
       enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
       fixed-delay: ${OUTBOX_PUBLISHER_DELAY_MS:5000}
       batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:50}
+      max-attempts: ${OUTBOX_PUBLISHER_MAX_ATTEMPTS:20}
 
 security:
   jwt:
-    # Development fallback only. Override with a unique secret in every deployed environment.
-    secret: ${JWT_SECRET:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    # Required: Base64-encoded key of at least 256 bits. No default on purpose.
+    secret: ${JWT_SECRET}

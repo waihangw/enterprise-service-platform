@@ -2,7 +2,7 @@
 
 [![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
 
-A portfolio-grade enterprise application demonstrating full-stack engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, Angular UI (planned), automated tests and CI/CD.
+A portfolio-grade enterprise application demonstrating backend engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, automated tests and CI/CD.
 
 > **Status:** Backend foundation — in active development. This is a fictional portfolio project and is not affiliated with or derived from any employer's proprietary systems.
 
@@ -39,6 +39,7 @@ The backend follows a pragmatic layered architecture, organised by business capa
 
 - **API layer:** REST controllers own HTTP routing, request validation and response mapping.
 - **Application layer:** service classes coordinate use cases and transaction boundaries.
+- **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 - **Persistence layer:** Spring Data repositories isolate database access.
 - **Domain/persistence model:** entities represent customer and service-request state; lifecycle rules reject invalid transitions.
 - **Audit trail:** each request creation and status transition is recorded in the same transaction.
@@ -47,8 +48,7 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
 - **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
 
-The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope and used as the Kafka message key. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Consumer failures are retried twice by default with a one-second fixed delay; after retries are exhausted, the original message and diagnostic headers are published to the source topic's `.DLT` companion topic. Retry count, delay and DLT suffix are configurable through environment variables. Failed sends remain pending and have their attempt count and last error recorded.
-- **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
+The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope, and the service-request ID is the Kafka message key so events for one request share a partition. Only the oldest unpublished event of a request is eligible for publishing. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Invalid messages go straight to the dead-letter topic. Other consumer failures are retried twice by default with a one-second fixed delay; after retries are exhausted, the original message and diagnostic headers are published to the source topic's `.DLT` companion topic. Retry count, delay and DLT suffix are configurable through environment variables. Failed sends are retried with exponential backoff (up to 20 attempts by default), with the attempt count and last error recorded. An event that exhausts its attempts stays in the table and holds back later events for that request until an operator resets it.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
 
@@ -60,8 +60,6 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - Outbox publisher unit tests verify broker acknowledgement handling and retry recording.
 - Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption, prove duplicate delivery is persisted only once, and verify malformed events reach the dead-letter topic after retry handling.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run: **47 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #108](https://github.com/waihangw/enterprise-service-platform/actions/runs/51774491551)). This run starts a real Kafka broker through Testcontainers and verifies malformed-message dead-letter routing.
-- Latest JaCoCo coverage across the backend: **93.00% line** (332/357), **95.42% instruction** (1,647/1,726), **96.15% branch** (50/52), and **92.41% method** (134/145). The report is available as the `backend-jacoco-report` artifact in run #108.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
 Run tests and generate coverage locally:
@@ -81,8 +79,6 @@ enterprise-service-platform/
 │   │   ├── servicerequest/
 │   │   └── shared/
 │   └── src/main/resources/
-├── frontend/                 # Angular application (planned)
-├── infra/
 ├── .github/workflows/
 └── docker-compose.yml
 ```
@@ -97,6 +93,7 @@ Requirements: Java 21, Maven 3.9+, Docker (to start the local PostgreSQL databas
    ```
 2. Start the API:
    ```bash
+   export JWT_SECRET="$(openssl rand -base64 32)"
    cd backend
    mvn spring-boot:run
    ```
@@ -158,8 +155,8 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - Register: `POST /api/auth/register` with `fullName`, `email`, and a password of at least 12 characters.
 - Login: `POST /api/auth/token` with `email` and `password`; use the returned access token as `Authorization: Bearer <token>`.
 - Public registration always assigns `USER`. Elevated `SUPPORT` and `ADMIN` roles must be provisioned by a trusted operator; clients cannot request them during registration.
-- `USER` can create service requests. `SUPPORT` and `ADMIN` can manage customers and service requests.
-- Set a unique, randomly generated Base64 JWT signing key of at least 256 bits using `JWT_SECRET`. The checked-in fallback is for local development only and must never be used in production.
+- `SUPPORT` and `ADMIN` can manage customers and service requests. `USER` accounts have no access to these until accounts are linked to customer records.
+- Set a unique, randomly generated Base64 JWT signing key of at least 256 bits using `JWT_SECRET`. There is no default, so the application will not start without it.
 
 ## Roadmap
 - [x] Spring Boot project foundation and PostgreSQL integration
@@ -169,7 +166,8 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - [x] Request lifecycle rules and transactional audit history
 - [x] Flyway schema migrations and optimistic locking
 - [x] Kafka event publishing with a transactional outbox and retry tracking
-- [x] Kafka consumer with database-backed idempotency and Testcontainers integration tests\n- [ ] Asynchronous notifications
+- [x] Kafka consumer with database-backed idempotency and Testcontainers integration tests
+- [ ] Asynchronous notifications
 - [ ] Angular dashboard and management screens
 - [x] JWT authentication and role-based access control
 - [x] Backend CI pipeline with PostgreSQL integration tests
