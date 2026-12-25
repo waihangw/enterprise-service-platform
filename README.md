@@ -60,8 +60,8 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - Outbox publisher unit tests verify broker acknowledgement handling and retry recording.
 - Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption, prove duplicate delivery is persisted only once, and verify malformed events reach the dead-letter topic after retry handling.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run: **32 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #80](https://github.com/waihangw/enterprise-service-platform/actions/runs/51770392861)).
-- Latest JaCoCo coverage across the backend: **96.26% line** (283/294), **97.35% instruction** (1,430/1,469), **94.44% branch** (34/36), and **94.49% method** (120/127). The report is available as the `backend-jacoco-report` artifact in run #80.
+- Latest verified CI run: **47 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #108](https://github.com/waihangw/enterprise-service-platform/actions/runs/51774491551)). This run starts a real Kafka broker through Testcontainers and verifies malformed-message dead-letter routing.
+- Latest JaCoCo coverage across the backend: **93.00% line** (332/357), **95.42% instruction** (1,647/1,726), **96.15% branch** (50/52), and **92.41% method** (134/145). The report is available as the `backend-jacoco-report` artifact in run #108.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
 Run tests and generate coverage locally:
