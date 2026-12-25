@@ -22,16 +22,16 @@ class OutboxPublisherTest {
         OutboxEventRepository repository = mock(OutboxEventRepository.class);
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
-        when(repository.lockNextPendingBatch(50)).thenReturn(List.of(event));
-        when(kafka.send(eq("service-request-events"), eq(event.getId().toString()), anyString()))
+        when(repository.lockNextPendingBatch(50, 20)).thenReturn(List.of(event));
+        when(kafka.send(eq("service-request-events"), eq("42"), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
-        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50).publishPendingEvents();
+        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50, 20).publishPendingEvents();
 
         assertNotNull(event.getPublishedAt());
         assertEquals(0, event.getAttempts());
         var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(kafka).send(eq("service-request-events"), eq(event.getId().toString()), captor.capture());
+        verify(kafka).send(eq("service-request-events"), eq("42"), captor.capture());
         JsonNode envelope = objectMapper.readTree(captor.getValue());
         assertEquals(event.getId().toString(), envelope.get("eventId").asText());
         assertEquals("service-request.created.v1", envelope.get("eventType").asText());
@@ -45,14 +45,15 @@ class OutboxPublisherTest {
         OutboxEventRepository repository = mock(OutboxEventRepository.class);
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
-        when(repository.lockNextPendingBatch(50)).thenReturn(List.of(event));
-        when(kafka.send(eq("service-request-events"), eq(event.getId().toString()), anyString()))
+        when(repository.lockNextPendingBatch(50, 20)).thenReturn(List.of(event));
+        when(kafka.send(eq("service-request-events"), eq("42"), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")));
 
-        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50).publishPendingEvents();
+        new OutboxPublisher(repository, kafka, objectMapper, "service-request-events", 50, 20).publishPendingEvents();
 
         assertNull(event.getPublishedAt());
         assertEquals(1, event.getAttempts());
+        assertNotNull(event.getNextAttemptAt());
         assertTrue(event.getLastError().contains("broker unavailable"));
     }
 }

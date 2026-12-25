@@ -119,6 +119,6 @@ class ServiceRequestKafkaIntegrationTest {
         OutboxMessage event = new OutboxMessage(eventId, "service-request.created.v1",
                 1, "ServiceRequest", 42L, payload);
         kafkaTemplate.send(new ProducerRecord<>("service-request-events",
-                eventId.toString(), objectMapper.writeValueAsString(event))).get();
+                "42", objectMapper.writeValueAsString(event))).get();
     }
 }

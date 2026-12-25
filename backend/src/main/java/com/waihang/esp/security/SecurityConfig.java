@@ -38,7 +38,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/health", "/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/service-requests").hasAnyRole("USER", "SUPPORT", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/service-requests").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/service-requests/**").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/service-requests/**").hasAnyRole("SUPPORT", "ADMIN")
                         .anyRequest().authenticated())

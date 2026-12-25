@@ -39,6 +39,8 @@ public class OutboxEvent {
     @Column(length = 1000)
     private String lastError;
 
+    private Instant nextAttemptAt;
+
     protected OutboxEvent() {}
 
     private OutboxEvent(String aggregateType, Long aggregateId, String eventType,
@@ -61,10 +63,14 @@ public class OutboxEvent {
     public void markPublished(Instant publishedAt) {
         this.publishedAt = publishedAt;
         this.lastError = null;
+        this.nextAttemptAt = null;
     }
 
     public void markFailed(Exception exception) {
         this.attempts++;
+        // Exponential backoff: 5s, 10s, 20s ... capped at one hour.
+        long delaySeconds = Math.min(3600L, 5L << Math.min(attempts - 1, 10));
+        this.nextAttemptAt = Instant.now().plusSeconds(delaySeconds);
         String message = exception.getMessage() == null
                 ? exception.getClass().getSimpleName() : exception.getMessage();
         this.lastError = message.substring(0, Math.min(message.length(), 1000));
@@ -79,5 +85,6 @@ public class OutboxEvent {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getPublishedAt() { return publishedAt; }
     public int getAttempts() { return attempts; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
     public String getLastError() { return lastError; }
 }

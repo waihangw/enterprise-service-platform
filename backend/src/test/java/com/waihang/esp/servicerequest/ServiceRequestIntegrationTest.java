@@ -195,6 +195,18 @@ class ServiceRequestIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void offersOnlyTheOldestUnpublishedEventOfEachRequest() throws Exception {
+        long requestId = createRequest();
+        changeStatus(requestId, "IN_PROGRESS");
+
+        var batch = outboxEvents.lockNextPendingBatch(50, 20);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, batch.size());
+        org.junit.jupiter.api.Assertions.assertEquals("service-request.created.v1", batch.get(0).getEventType());
+    }
+
     private void changeStatus(long requestId, String status) throws Exception {
         mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
                         .contentType(MediaType.APPLICATION_JSON)
