@@ -13,6 +13,24 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: enterprise_service_test
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test_user -d enterprise_service_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/enterprise_service_test
+      TEST_DB_USERNAME: test_user
+      TEST_DB_PASSWORD: test_password
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -22,8 +40,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Verify Docker is available for Testcontainers
-        run: docker info
       - name: Build, test and generate coverage
         working-directory: backend
         run: mvn --batch-mode clean verify
