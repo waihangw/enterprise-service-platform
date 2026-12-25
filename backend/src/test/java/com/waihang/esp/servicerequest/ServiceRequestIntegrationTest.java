@@ -3,6 +3,7 @@ package com.waihang.esp.servicerequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.waihang.esp.customer.CustomerRepository;
+import com.waihang.esp.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,7 @@ import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.outbox.publisher.enabled=false")
 @AutoConfigureMockMvc
 @WithMockUser(roles = "ADMIN")
 class ServiceRequestIntegrationTest {
@@ -37,9 +38,11 @@ class ServiceRequestIntegrationTest {
     @Autowired ServiceRequestService serviceRequestService;
     @Autowired ServiceRequestStatusHistoryRepository history;
     @Autowired CustomerRepository customers;
+    @Autowired OutboxEventRepository outboxEvents;
 
     @BeforeEach
     void cleanDatabase() {
+        outboxEvents.deleteAll();
         history.deleteAll();
         requests.deleteAll();
         customers.deleteAll();
@@ -67,6 +70,7 @@ class ServiceRequestIntegrationTest {
                 .andExpect(jsonPath("$.customerName").value("Alex Tan"))
                 .andExpect(jsonPath("$.status").value("OPEN"));
         org.junit.jupiter.api.Assertions.assertEquals(1, history.count());
+        org.junit.jupiter.api.Assertions.assertEquals(1, outboxEvents.count());
     }
 
     @Test
@@ -97,6 +101,7 @@ class ServiceRequestIntegrationTest {
                 .andExpect(jsonPath("$[1].previousStatus").value("OPEN"))
                 .andExpect(jsonPath("$[1].newStatus").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$[2].newStatus").value("RESOLVED"));
+        org.junit.jupiter.api.Assertions.assertEquals(3, outboxEvents.count());
     }
 
     @Test
