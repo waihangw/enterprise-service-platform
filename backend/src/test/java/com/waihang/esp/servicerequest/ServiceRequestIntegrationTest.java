@@ -137,6 +137,50 @@ class ServiceRequestIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors", not(empty())));
     }
 
+
+    @Test
+    void supportsReopenThenCloseAndRejectsChangesAfterClosure() throws Exception {
+        long requestId = createRequest();
+        changeStatus(requestId, "IN_PROGRESS");
+        changeStatus(requestId, "RESOLVED");
+        changeStatus(requestId, "IN_PROGRESS");
+        changeStatus(requestId, "RESOLVED");
+        changeStatus(requestId, "CLOSED");
+
+        mockMvc.perform(get("/api/service-requests/{id}/history", requestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$[5].newStatus").value("CLOSED"));
+
+        mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"IN_PROGRESS"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void returnsNotFoundForUnknownServiceRequest() throws Exception {
+        mockMvc.perform(patch("/api/service-requests/{id}/status", 99999L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"IN_PROGRESS"}
+                                """))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/service-requests/{id}/history", 99999L))
+                .andExpect(status().isNotFound());
+    }
+
+    private void changeStatus(long requestId, String status) throws Exception {
+        mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"%s\"}".formatted(status)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(status));
+    }
+
     private long createRequest() throws Exception {
         String customerJson = mockMvc.perform(post("/api/customers")
                         .contentType(MediaType.APPLICATION_JSON)
