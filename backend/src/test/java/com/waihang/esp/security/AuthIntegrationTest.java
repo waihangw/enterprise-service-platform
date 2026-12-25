@@ -79,6 +79,17 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void rejectsInvalidCredentialsWithoutIssuingToken() throws Exception {
+        mockMvc.perform(post("/api/auth/token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"unknown@example.com","password":"Wrong-Password-42!"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password."));
+    }
+
+    @Test
     void protectsPrivateEndpointsAndAllowsHealthCheck() throws Exception {
         mockMvc.perform(get("/api/customers")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/health")).andExpect(status().isOk());
