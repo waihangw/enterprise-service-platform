@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,6 +32,7 @@ class ServiceRequestIntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
     @Autowired ServiceRequestRepository requests;
+    @Autowired ServiceRequestService serviceRequestService;
     @Autowired ServiceRequestStatusHistoryRepository history;
     @Autowired CustomerRepository customers;
 
@@ -158,6 +160,19 @@ class ServiceRequestIntegrationTest {
                                 {"status":"IN_PROGRESS"}
                                 """))
                 .andExpect(status().isConflict());
+    }
+
+
+    @Test
+    void rejectsStaleConcurrentUpdateUsingOptimisticLocking() throws Exception {
+        long requestId = createRequest();
+        ServiceRequest staleCopy = requests.findByIdWithCustomer(requestId).orElseThrow();
+
+        serviceRequestService.changeStatus(requestId, ServiceRequestStatus.IN_PROGRESS, "First update");
+        staleCopy.changeStatus(ServiceRequestStatus.IN_PROGRESS);
+
+        org.junit.jupiter.api.Assertions.assertThrows(ObjectOptimisticLockingFailureException.class,
+                () -> requests.saveAndFlush(staleCopy));
     }
 
     @Test
