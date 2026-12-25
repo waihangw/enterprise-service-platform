@@ -1,0 +1,166 @@
+package com.waihang.esp.servicerequest;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.waihang.esp.customer.CustomerRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.hamcrest.Matchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest
+@AutoConfigureMockMvc
+class ServiceRequestIntegrationTest {
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("enterprise_service_test")
+            .withUsername("test_user")
+            .withPassword("test_password");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+
+    @Autowired MockMvc mockMvc;
+    @Autowired ObjectMapper objectMapper;
+    @Autowired ServiceRequestRepository requests;
+    @Autowired ServiceRequestStatusHistoryRepository history;
+    @Autowired CustomerRepository customers;
+
+    @BeforeEach
+    void cleanDatabase() {
+        history.deleteAll();
+        requests.deleteAll();
+        customers.deleteAll();
+    }
+
+    @Test
+    void createsCustomerAndServiceRequestAgainstPostgres() throws Exception {
+        String customerJson = mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Alex Tan","email":"alex@example.com"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("alex@example.com"))
+                .andReturn().getResponse().getContentAsString();
+
+        long customerId = objectMapper.readTree(customerJson).get("id").asLong();
+
+        mockMvc.perform(post("/api/service-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":%d,"title":"Login issue","description":"Cannot sign in"}
+                                """.formatted(customerId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.customerName").value("Alex Tan"))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, history.count());
+    }
+
+    @Test
+    void persistsAllowedTransitionsAndAuditHistory() throws Exception {
+        long requestId = createRequest();
+
+        mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"IN_PROGRESS","note":"Assigned to support"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"RESOLVED","note":"Issue fixed"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"));
+
+        mockMvc.perform(get("/api/service-requests/{id}/history", requestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].previousStatus").doesNotExist())
+                .andExpect(jsonPath("$[0].newStatus").value("OPEN"))
+                .andExpect(jsonPath("$[1].previousStatus").value("OPEN"))
+                .andExpect(jsonPath("$[1].newStatus").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$[2].newStatus").value("RESOLVED"));
+    }
+
+    @Test
+    void rejectsInvalidTransitionAndKeepsPersistedState() throws Exception {
+        long requestId = createRequest();
+
+        mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"CLOSED"}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/service-requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("OPEN"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, history.count());
+    }
+
+    @Test
+    void rejectsDuplicateEmailRegardlessOfCase() throws Exception {
+        String body = """
+                {"name":"Alex Tan","email":"alex@example.com"}
+                """;
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Another Alex","email":"ALEX@EXAMPLE.COM"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void returnsBadRequestForInvalidPayload() throws Exception {
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":" ","email":"not-an-email"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Request validation failed"))
+                .andExpect(jsonPath("$.fieldErrors", not(empty())));
+    }
+
+    private long createRequest() throws Exception {
+        String customerJson = mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Test Customer","email":"test@example.com"}
+                                """))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode customer = objectMapper.readTree(customerJson);
+        String requestJson = mockMvc.perform(post("/api/service-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":%d,"title":"Test request","description":"Test description"}
+                                """.formatted(customer.get("id").asLong())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(requestJson).get("id").asLong();
+    }
+}
