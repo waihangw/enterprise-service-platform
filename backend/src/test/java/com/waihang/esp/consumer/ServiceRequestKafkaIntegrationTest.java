@@ -3,7 +3,11 @@ package com.waihang.esp.consumer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.waihang.esp.outbox.OutboxMessage;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,10 +21,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.time.Duration;
+import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest(properties = "app.outbox.publisher.enabled=false")
 @Testcontainers
@@ -60,6 +67,40 @@ class ServiceRequestKafkaIntegrationTest {
         assertEquals("service-request.created.v1", stored.getEventType());
         assertEquals("ServiceRequest", stored.getAggregateType());
         assertEquals(42L, stored.getAggregateId());
+    }
+
+    @Test
+    void invalidEventIsPublishedToDeadLetterTopicAfterRetries() throws Exception {
+        String eventKey = UUID.randomUUID().toString();
+        kafkaTemplate.send(new ProducerRecord<>("service-request-events", eventKey, "not-json")).get();
+
+        Properties properties = new Properties();
+        properties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        properties.put(ConsumerConfig.GROUP_ID_CONFIG, "dlt-verification-" + UUID.randomUUID());
+        properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        properties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
+        properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        properties.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+
+        try (KafkaConsumer<String, String> dltConsumer = new KafkaConsumer<>(properties)) {
+            dltConsumer.subscribe(Set.of("service-request-events.DLT"));
+            ConsumerRecord<String, String> deadLetter = null;
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+
+            while (deadLetter == null && System.nanoTime() < deadline) {
+                var records = dltConsumer.poll(Duration.ofMillis(500));
+                for (ConsumerRecord<String, String> record : records) {
+                    if (eventKey.equals(record.key())) {
+                        deadLetter = record;
+                        break;
+                    }
+                }
+            }
+
+            assertNotNull(deadLetter, "Expected invalid event to reach the dead-letter topic");
+            assertEquals("not-json", deadLetter.value());
+            assertNotNull(deadLetter.headers().lastHeader("kafka_dlt-exception-fqcn"));
+        }
     }
 
     @Test
