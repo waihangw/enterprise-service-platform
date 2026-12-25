@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Application use cases for customer management.
@@ -19,7 +20,7 @@ public class CustomerService {
     }
 
     public Customer create(String name, String email) {
-        String normalisedEmail = email.trim().toLowerCase();
+        String normalisedEmail = email.trim().toLowerCase(Locale.ROOT);
         if (customers.existsByEmailIgnoreCase(normalisedEmail)) {
             throw new DuplicateResourceException("A customer with this email already exists.");
         }
