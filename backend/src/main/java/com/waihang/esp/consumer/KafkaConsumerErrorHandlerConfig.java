@@ -3,7 +3,6 @@ package com.waihang.esp.consumer;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
@@ -19,7 +18,6 @@ public class KafkaConsumerErrorHandlerConfig {
     @Bean
     CommonErrorHandler kafkaConsumerErrorHandler(
             KafkaTemplate<String, String> kafkaTemplate,
-            @Value("${app.kafka.service-request-topic}") String sourceTopic,
             @Value("${app.kafka.consumer.dead-letter-suffix:.DLT}") String deadLetterSuffix,
             @Value("${app.kafka.consumer.retry.interval-ms:1000}") long retryIntervalMs,
             @Value("${app.kafka.consumer.retry.max-attempts:2}") long maxRetryAttempts) {
