@@ -1,5 +1,7 @@
 # Enterprise Service Platform
 
+[![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
+
 A portfolio-grade enterprise application demonstrating full-stack engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, Angular UI (planned), automated tests and CI/CD.
 
 > **Status:** Backend foundation — in active development. This is a fictional portfolio project and is not affiliated with or derived from any employer's proprietary systems.
@@ -43,7 +45,9 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
 - PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- GitHub Actions runs `mvn clean verify` and uploads the JaCoCo report as a workflow artifact.
+- Latest verified CI run: **18 tests passed, 0 failures, 0 errors, 0 skipped**.
+- Latest measured coverage: **95.52% line**, **95.65% instruction**, **86.36% branch**, and **92.65% method** coverage.
+- GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
 Run tests and generate coverage locally:
 
