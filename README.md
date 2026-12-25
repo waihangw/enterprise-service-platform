@@ -11,6 +11,7 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Spring Web, Spring Data JPA, Bean Validation
 - Spring Security, OAuth2 Resource Server, JWT (HMAC-SHA256), BCrypt password hashing
 - PostgreSQL
+- Apache Kafka (Spring Kafka, transactional outbox)
 - Maven
 - Docker Compose
 - GitHub Actions
@@ -23,6 +24,8 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Enforce service-request lifecycle transitions (`OPEN` → `IN_PROGRESS` → `RESOLVED` → `CLOSED`, with a supported reopen path)
 - Persist status-change audit history
 - Protect updates with optimistic locking
+- Persist versioned service-request integration events in a transactional outbox
+- Publish outbox events to Kafka with retry tracking and duplicate-safe event IDs
 - Validate request payloads and return consistent API errors
 - Manage PostgreSQL schema with Flyway migrations
 - Register accounts with BCrypt-hashed passwords and issue short-lived JWT access tokens
@@ -37,9 +40,12 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **Persistence layer:** Spring Data repositories isolate database access.
 - **Domain/persistence model:** entities represent customer and service-request state; lifecycle rules reject invalid transitions.
 - **Audit trail:** each request creation and status transition is recorded in the same transaction.
-- **Concurrency:** service requests use JPA optimistic locking to avoid silent lost updates.
+- **Event delivery:** service-request events are written to a PostgreSQL outbox in the same transaction as the business change. A scheduled publisher claims rows using `FOR UPDATE SKIP LOCKED`, publishes them to Kafka, and records broker acknowledgement.
+- **Concurrency:** service requests use JPA optimistic locking to avoid silent lost updates. Outbox workers use row-level locking to avoid concurrent publishers claiming the same pending event.
 - **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
 - **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
+
+The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is used as the Kafka message key so downstream consumers can implement idempotent processing. Failed sends remain pending and have their attempt count and last error recorded.
 - **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
@@ -48,10 +54,11 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
 - Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
-- PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
+- PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions, audit history and transactional outbox persistence.
+- Outbox publisher unit tests verify broker acknowledgement handling and retry recording; Kafka is mocked in the automated test suite.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- Latest verified CI run: **22 tests passed, 0 failures, 0 errors, 0 skipped** (25 December 2026; [GitHub Actions run](https://github.com/waihangw/enterprise-service-platform/actions/runs/51768080655)).
-- Latest JaCoCo coverage across the backend: **96.98% line** (225/232), **96.36% instruction** (1,192/1,237), **80.00% branch** (24/30), and **93.52% method** (101/108) coverage. Branch coverage is lower following the security addition; the report is available as the `backend-jacoco-report` artifact in the linked CI run.
+- Latest verified CI run: **32 tests passed, 0 failures, 0 errors, 0 skipped** ([GitHub Actions run #80](https://github.com/waihangw/enterprise-service-platform/actions/runs/51770392861)).
+- Latest JaCoCo coverage across the backend: **96.26% line** (283/294), **97.35% instruction** (1,430/1,469), **94.44% branch** (34/36), and **94.49% method** (120/127). The report is available as the `backend-jacoco-report` artifact in run #80.
 - GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
 
 Run tests and generate coverage locally:
@@ -83,7 +90,7 @@ Requirements: Java 21, Maven 3.9+, Docker (to start the local PostgreSQL databas
 
 1. Start PostgreSQL:
    ```bash
-   docker compose up -d postgres
+   docker compose up -d postgres kafka
    ```
 2. Start the API:
    ```bash
@@ -158,7 +165,8 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - [x] PostgreSQL integration tests using a dedicated PostgreSQL CI service
 - [x] Request lifecycle rules and transactional audit history
 - [x] Flyway schema migrations and optimistic locking
-- [ ] Kafka event publishing and asynchronous notifications
+- [x] Kafka event publishing with a transactional outbox and retry tracking
+- [ ] Consumer-side idempotency and asynchronous notifications
 - [ ] Angular dashboard and management screens
 - [x] JWT authentication and role-based access control
 - [x] Backend CI pipeline with PostgreSQL integration tests
