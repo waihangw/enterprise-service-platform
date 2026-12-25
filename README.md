@@ -41,7 +41,7 @@ Controllers do not call repositories directly. Read-only use cases use read-only
 ### Test strategy
 
 - JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
-- PostgreSQL integration tests use Testcontainers and exercise real migrations, persistence, REST endpoints, validation, status transitions and audit history.
+- PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
 - GitHub Actions runs `mvn clean verify` and uploads the JaCoCo report as a workflow artifact.
 
@@ -70,7 +70,7 @@ enterprise-service-platform/
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, Docker (required for PostgreSQL Testcontainers integration tests).
+Requirements: Java 21, Maven 3.9+, Docker (to start the local PostgreSQL database for integration tests).
 
 1. Start PostgreSQL:
    ```bash
