@@ -23,7 +23,30 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 
 ## Architecture
 
-The backend is organised by business capability. Controllers handle HTTP concerns, services contain use-case logic, repositories isolate persistence, and domain entities represent core business concepts.
+The backend follows a pragmatic layered architecture, organised by business capability:
+
+- **API layer:** REST controllers own HTTP routing, request validation and response mapping.
+- **Application layer:** service classes coordinate use cases and transaction boundaries.
+- **Persistence layer:** Spring Data repositories isolate database access.
+- **Domain/persistence model:** entities represent customer and service-request state.
+- **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
+
+Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
+
+### Test strategy
+
+- JUnit 5 and Mockito unit tests cover application-service rules and controller delegation/mapping.
+- JaCoCo generates an HTML/XML coverage report during Maven `verify`.
+- GitHub Actions runs `mvn clean verify` and uploads the JaCoCo report as a workflow artifact.
+
+Run tests and generate coverage locally:
+
+```bash
+cd backend
+mvn clean verify
+```
+
+Open `backend/target/site/jacoco/index.html` to inspect line and branch coverage. Coverage is a measurement, not proof of correctness; important business rules and failure paths should have explicit tests.
 
 ```text
 enterprise-service-platform/
