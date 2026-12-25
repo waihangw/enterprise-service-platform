@@ -17,9 +17,11 @@ A portfolio-grade enterprise application demonstrating full-stack engineering pr
 - Health endpoint
 - Create and list customers
 - Create and list service requests
-- Validate request payloads
-- Persist data in PostgreSQL
-- Consistent API error responses
+- Enforce service-request lifecycle transitions (`OPEN` → `IN_PROGRESS` → `RESOLVED` → `CLOSED`, with a supported reopen path)
+- Persist status-change audit history
+- Protect updates with optimistic locking
+- Validate request payloads and return consistent API errors
+- Manage PostgreSQL schema with Flyway migrations
 
 ## Architecture
 
@@ -28,14 +30,18 @@ The backend follows a pragmatic layered architecture, organised by business capa
 - **API layer:** REST controllers own HTTP routing, request validation and response mapping.
 - **Application layer:** service classes coordinate use cases and transaction boundaries.
 - **Persistence layer:** Spring Data repositories isolate database access.
-- **Domain/persistence model:** entities represent customer and service-request state.
+- **Domain/persistence model:** entities represent customer and service-request state; lifecycle rules reject invalid transitions.
+- **Audit trail:** each request creation and status transition is recorded in the same transaction.
+- **Concurrency:** service requests use JPA optimistic locking to avoid silent lost updates.
+- **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
 - **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
 
 Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
 
 ### Test strategy
 
-- JUnit 5 and Mockito unit tests cover application-service rules and controller delegation/mapping.
+- JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
+- PostgreSQL integration tests use Testcontainers and exercise real migrations, persistence, REST endpoints, validation, status transitions and audit history.
 - JaCoCo generates an HTML/XML coverage report during Maven `verify`.
 - GitHub Actions runs `mvn clean verify` and uploads the JaCoCo report as a workflow artifact.
 
@@ -64,7 +70,7 @@ enterprise-service-platform/
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, Docker.
+Requirements: Java 21, Maven 3.9+, Docker (required for PostgreSQL Testcontainers integration tests).
 
 1. Start PostgreSQL:
    ```bash
@@ -88,6 +94,8 @@ The default local database configuration is intended for development only. Do no
 | GET | `/api/customers` | List customers |
 | POST | `/api/service-requests` | Create a service request |
 | GET | `/api/service-requests` | List service requests |
+| PATCH | `/api/service-requests/{id}/status` | Change request status |
+| GET | `/api/service-requests/{id}/history` | Retrieve status audit history |
 
 ### Example: create a customer
 ```json
@@ -109,8 +117,10 @@ The default local database configuration is intended for development only. Do no
 ## Roadmap
 - [x] Spring Boot project foundation and PostgreSQL integration
 - [x] Customer and service-request REST API foundations
-- [ ] Unit and integration tests (JUnit, Mockito, Testcontainers)
-- [ ] Request lifecycle rules and audit history
+- [x] Unit tests with JUnit 5 and Mockito
+- [x] PostgreSQL integration tests with Testcontainers
+- [x] Request lifecycle rules and transactional audit history
+- [x] Flyway schema migrations and optimistic locking
 - [ ] Kafka event publishing and asynchronous notifications
 - [ ] Angular dashboard and management screens
 - [ ] Authentication and role-based access control
