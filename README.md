@@ -1,5 +1,7 @@
 # Enterprise Service Platform
 
+![Dashboard showing service requests in Open, In progress, Resolved and Closed columns](docs/dashboard.png)
+
 [![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
 
 A portfolio-grade enterprise application demonstrating full-stack engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, an Angular dashboard, automated tests and CI/CD.
@@ -123,6 +125,12 @@ curl -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applicati
 docker compose exec postgres psql -U esp_user -d enterprise_service \
   -c "UPDATE app_users SET role='SUPPORT' WHERE email='support@example.com'"
 ```
+
+## End-to-end test
+
+The [End-to-end workflow](.github/workflows/e2e.yml) starts PostgreSQL, Kafka, the API and the dashboard, takes a request from open to closed in a real browser, and checks that each event was published and consumed.
+
+To run it locally, use an empty database, start the API, create the support account with the password in `frontend/e2e/service-request.spec.ts`, then run `npm run e2e` in `frontend/`. It needs Google Chrome.
 
 ## API overview
 
