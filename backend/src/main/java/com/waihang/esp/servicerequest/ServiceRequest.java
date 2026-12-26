@@ -1,6 +1,7 @@
 package com.waihang.esp.servicerequest;
 
 import com.waihang.esp.customer.Customer;
+import com.waihang.esp.vehicle.Vehicle;
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -14,6 +15,17 @@ public class ServiceRequest {
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
 
+    /** Null only for job cards created before vehicles were recorded. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vehicle_id")
+    private Vehicle vehicle;
+
+    private Integer mileage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Priority priority;
+
     @Column(nullable = false, length = 160)
     private String title;
     @Column(nullable = false, length = 2000)
@@ -21,7 +33,7 @@ public class ServiceRequest {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private ServiceRequestStatus status = ServiceRequestStatus.OPEN;
+    private ServiceRequestStatus status = ServiceRequestStatus.BOOKED;
 
     @Version
     private long version;
@@ -31,8 +43,11 @@ public class ServiceRequest {
 
     protected ServiceRequest() {}
 
-    public ServiceRequest(Customer customer, String title, String description) {
-        this.customer = customer;
+    public ServiceRequest(Vehicle vehicle, String title, String description, int mileage, Priority priority) {
+        this.vehicle = vehicle;
+        this.customer = vehicle.getCustomer();
+        this.mileage = mileage;
+        this.priority = priority;
         this.title = title;
         this.description = description;
     }
@@ -48,6 +63,9 @@ public class ServiceRequest {
 
     public Long getId() { return id; }
     public Customer getCustomer() { return customer; }
+    public Vehicle getVehicle() { return vehicle; }
+    public Integer getMileage() { return mileage; }
+    public Priority getPriority() { return priority; }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public ServiceRequestStatus getStatus() { return status; }

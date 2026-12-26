@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: esp
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          env:
+            - { name: DEMO_MODE, value: "true" }
+            - name: DEMO_SUPPORT_PASSWORD
+              valueFrom: { secretKeyRef: { name: esp-secrets, key: demo-password } }

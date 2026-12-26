@@ -1,0 +1,73 @@
+name: Deployment
+
+on:
+  push:
+    paths:
+      - "k8s/**"
+      - "jenkins/**"
+      - "Jenkinsfile"
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/deployment.yml"
+  workflow_dispatch:
+
+jobs:
+  jenkinsfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Jenkins
+        run: |
+          docker build -q -t esp-jenkins-lint jenkins
+          docker run -d --name jenkins -p 127.0.0.1:8081:8080 esp-jenkins-lint
+          timeout 180 bash -c 'until curl -fsS -o /dev/null localhost:8081/api/json; do sleep 5; done'
+      - name: Validate the Jenkinsfile
+        run: |
+          crumb=$(curl -fsS -c cookies 'localhost:8081/crumbIssuer/api/xml?xpath=concat(//crumbRequestField,":",//crumb)')
+          result=$(curl -fsS -b cookies -H "$crumb" -F "jenkinsfile=<Jenkinsfile" localhost:8081/pipeline-model-converter/validate)
+          echo "$result"
+          echo "$result" | grep -q "successfully validated"
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Create a cluster and load the images
+        run: |
+          kind create cluster --wait 120s
+          docker build -q -t esp-api:local backend
+          docker build -q -t esp-web:local frontend
+          kind load docker-image esp-api:local esp-web:local
+      - name: Deploy
+        run: |
+          kubectl create namespace esp
+          kubectl -n esp create secret generic esp-secrets \
+            --from-literal=db-password="$(openssl rand -hex 16)" \
+            --from-literal=jwt-secret="$(openssl rand -base64 32)" \
+            --from-literal=demo-password=e2e-only-password-123
+          kubectl apply -k k8s/overlays/demo
+          kubectl -n esp rollout status statefulset/postgres --timeout=5m
+          for name in kafka api web; do
+            kubectl -n esp rollout status "deployment/$name" --timeout=5m
+          done
+      - name: Run browser tests against the cluster
+        run: |
+          kubectl -n esp port-forward service/web 4200:80 > web-forward.log 2>&1 &
+          kubectl -n esp port-forward service/api 8080:8080 > api-forward.log 2>&1 &
+          timeout 60 bash -c 'until curl -fsS -o /dev/null localhost:4200 && curl -fsS -o /dev/null localhost:8080/api/health; do sleep 2; done'
+          cd frontend
+          npm ci
+          npm run e2e
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n esp get pods,services
+          kubectl -n esp describe pods
+          kubectl -n esp logs deployment/api --tail 200

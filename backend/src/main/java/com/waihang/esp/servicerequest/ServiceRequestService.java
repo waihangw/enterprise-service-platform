@@ -2,11 +2,11 @@ package com.waihang.esp.servicerequest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.waihang.esp.customer.Customer;
-import com.waihang.esp.customer.CustomerRepository;
 import com.waihang.esp.outbox.OutboxEvent;
 import com.waihang.esp.outbox.OutboxEventRepository;
 import com.waihang.esp.shared.ResourceNotFoundException;
+import com.waihang.esp.vehicle.Vehicle;
+import com.waihang.esp.vehicle.VehicleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,26 +18,28 @@ import java.util.List;
 @Transactional
 public class ServiceRequestService {
     private final ServiceRequestRepository requests;
-    private final CustomerRepository customers;
+    private final VehicleRepository vehicles;
     private final ServiceRequestStatusHistoryRepository history;
     private final OutboxEventRepository outboxEvents;
     private final ObjectMapper objectMapper;
 
-    public ServiceRequestService(ServiceRequestRepository requests, CustomerRepository customers,
+    public ServiceRequestService(ServiceRequestRepository requests, VehicleRepository vehicles,
                                  ServiceRequestStatusHistoryRepository history,
                                  OutboxEventRepository outboxEvents, ObjectMapper objectMapper) {
         this.requests = requests;
-        this.customers = customers;
+        this.vehicles = vehicles;
         this.history = history;
         this.outboxEvents = outboxEvents;
         this.objectMapper = objectMapper;
     }
 
-    public ServiceRequest create(Long customerId, String title, String description) {
-        Customer customer = customers.findById(customerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + customerId));
-        ServiceRequest saved = requests.save(new ServiceRequest(customer, title.trim(), description.trim()));
-        history.save(new ServiceRequestStatusHistory(saved, null, ServiceRequestStatus.OPEN, "Request created"));
+    public ServiceRequest create(Long vehicleId, String title, String description,
+                                 int mileage, Priority priority) {
+        Vehicle vehicle = vehicles.findByIdWithCustomer(vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + vehicleId));
+        ServiceRequest saved = requests.save(new ServiceRequest(vehicle, title.trim(), description.trim(),
+                mileage, priority == null ? Priority.NORMAL : priority));
+        history.save(new ServiceRequestStatusHistory(saved, null, ServiceRequestStatus.BOOKED, "Job card created"));
         appendEvent(saved, "service-request.created.v1");
         return saved;
     }
@@ -54,7 +56,8 @@ public class ServiceRequestService {
 
     private void appendEvent(ServiceRequest request, String eventType) {
         ServiceRequestEvent event = new ServiceRequestEvent(
-                request.getId(), request.getCustomer().getId(), request.getTitle(),
+                request.getId(), request.getCustomer().getId(),
+                request.getVehicle() == null ? null : request.getVehicle().getPlateNumber(), request.getTitle(),
                 request.getStatus().name(), Instant.now());
         try {
             String payload = objectMapper.writeValueAsString(event);

@@ -29,9 +29,12 @@ public class KafkaConsumerErrorHandlerConfig {
                 (record, exception) -> new TopicPartition(
                         record.topic() + deadLetterSuffix, record.partition()));
 
-        return new DefaultErrorHandler(
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(
                 recoverer,
                 new FixedBackOff(retryIntervalMs, maxRetryAttempts));
+        // Invalid messages can never succeed, so send them straight to the dead-letter topic.
+        errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
+        return errorHandler;
     }
 
     @Bean

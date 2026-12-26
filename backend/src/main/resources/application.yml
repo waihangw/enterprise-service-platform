@@ -28,7 +28,23 @@ spring:
 server:
   port: ${PORT:8080}
 
+# Metrics are served on their own port, which is not published by Docker Compose.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
 app:
+  demo:
+    enabled: ${DEMO_MODE:false}
+    support-password: ${DEMO_SUPPORT_PASSWORD:}
   kafka:
     service-request-topic: ${SERVICE_REQUEST_TOPIC:service-request-events}
     consumer:
@@ -42,8 +58,9 @@ app:
       enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
       fixed-delay: ${OUTBOX_PUBLISHER_DELAY_MS:5000}
       batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:50}
+      max-attempts: ${OUTBOX_PUBLISHER_MAX_ATTEMPTS:20}
 
 security:
   jwt:
-    # Development fallback only. Override with a unique secret in every deployed environment.
-    secret: ${JWT_SECRET:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    # Required: Base64-encoded key of at least 256 bits. No default on purpose.
+    secret: ${JWT_SECRET}

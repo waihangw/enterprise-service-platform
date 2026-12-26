@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.waihang.esp.customer.CustomerRepository;
 import com.waihang.esp.outbox.OutboxEventRepository;
+import com.waihang.esp.vehicle.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,12 +40,14 @@ class ServiceRequestIntegrationTest {
     @Autowired ServiceRequestStatusHistoryRepository history;
     @Autowired CustomerRepository customers;
     @Autowired OutboxEventRepository outboxEvents;
+    @Autowired VehicleRepository vehicles;
 
     @BeforeEach
     void cleanDatabase() {
         outboxEvents.deleteAll();
         history.deleteAll();
         requests.deleteAll();
+        vehicles.deleteAll();
         customers.deleteAll();
     }
 
@@ -61,14 +64,18 @@ class ServiceRequestIntegrationTest {
 
         long customerId = objectMapper.readTree(customerJson).get("id").asLong();
 
+        long vehicleId = createVehicle(customerId, "demo 101");
+
         mockMvc.perform(post("/api/service-requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"customerId":%d,"title":"Login issue","description":"Cannot sign in"}
-                                """.formatted(customerId)))
+                                {"vehicleId":%d,"title":"Brake noise","description":"Squeals","mileage":42000,"priority":"URGENT"}
+                                """.formatted(vehicleId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.customerName").value("Alex Tan"))
-                .andExpect(jsonPath("$.status").value("OPEN"));
+                .andExpect(jsonPath("$.plateNumber").value("DEMO101"))
+                .andExpect(jsonPath("$.priority").value("URGENT"))
+                .andExpect(jsonPath("$.status").value("BOOKED"));
         org.junit.jupiter.api.Assertions.assertEquals(1, history.count());
         org.junit.jupiter.api.Assertions.assertEquals(1, outboxEvents.count());
     }
@@ -80,27 +87,27 @@ class ServiceRequestIntegrationTest {
         mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"status":"IN_PROGRESS","note":"Assigned to support"}
+                                {"status":"IN_WORKSHOP","note":"Assigned to support"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.status").value("IN_WORKSHOP"));
 
         mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"status":"RESOLVED","note":"Issue fixed"}
+                                {"status":"READY","note":"Issue fixed"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("RESOLVED"));
+                .andExpect(jsonPath("$.status").value("READY"));
 
         mockMvc.perform(get("/api/service-requests/{id}/history", requestId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(3)))
                 .andExpect(jsonPath("$[0].previousStatus").doesNotExist())
-                .andExpect(jsonPath("$[0].newStatus").value("OPEN"))
-                .andExpect(jsonPath("$[1].previousStatus").value("OPEN"))
-                .andExpect(jsonPath("$[1].newStatus").value("IN_PROGRESS"))
-                .andExpect(jsonPath("$[2].newStatus").value("RESOLVED"));
+                .andExpect(jsonPath("$[0].newStatus").value("BOOKED"))
+                .andExpect(jsonPath("$[1].previousStatus").value("BOOKED"))
+                .andExpect(jsonPath("$[1].newStatus").value("IN_WORKSHOP"))
+                .andExpect(jsonPath("$[2].newStatus").value("READY"));
         org.junit.jupiter.api.Assertions.assertEquals(3, outboxEvents.count());
     }
 
@@ -111,13 +118,13 @@ class ServiceRequestIntegrationTest {
         mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"status":"CLOSED"}
+                                {"status":"COLLECTED"}
                                 """))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(get("/api/service-requests"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("OPEN"));
+                .andExpect(jsonPath("$[0].status").value("BOOKED"));
         org.junit.jupiter.api.Assertions.assertEquals(1, history.count());
     }
 
@@ -150,21 +157,21 @@ class ServiceRequestIntegrationTest {
     @Test
     void supportsReopenThenCloseAndRejectsChangesAfterClosure() throws Exception {
         long requestId = createRequest();
-        changeStatus(requestId, "IN_PROGRESS");
-        changeStatus(requestId, "RESOLVED");
-        changeStatus(requestId, "IN_PROGRESS");
-        changeStatus(requestId, "RESOLVED");
-        changeStatus(requestId, "CLOSED");
+        changeStatus(requestId, "IN_WORKSHOP");
+        changeStatus(requestId, "READY");
+        changeStatus(requestId, "IN_WORKSHOP");
+        changeStatus(requestId, "READY");
+        changeStatus(requestId, "COLLECTED");
 
         mockMvc.perform(get("/api/service-requests/{id}/history", requestId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(6)))
-                .andExpect(jsonPath("$[5].newStatus").value("CLOSED"));
+                .andExpect(jsonPath("$[5].newStatus").value("COLLECTED"));
 
         mockMvc.perform(patch("/api/service-requests/{id}/status", requestId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"status":"IN_PROGRESS"}
+                                {"status":"IN_WORKSHOP"}
                                 """))
                 .andExpect(status().isConflict());
     }
@@ -175,8 +182,8 @@ class ServiceRequestIntegrationTest {
         long requestId = createRequest();
         ServiceRequest staleCopy = requests.findByIdWithCustomer(requestId).orElseThrow();
 
-        serviceRequestService.changeStatus(requestId, ServiceRequestStatus.IN_PROGRESS, "First update");
-        staleCopy.changeStatus(ServiceRequestStatus.IN_PROGRESS);
+        serviceRequestService.changeStatus(requestId, ServiceRequestStatus.IN_WORKSHOP, "First update");
+        staleCopy.changeStatus(ServiceRequestStatus.IN_WORKSHOP);
 
         org.junit.jupiter.api.Assertions.assertThrows(ObjectOptimisticLockingFailureException.class,
                 () -> requests.saveAndFlush(staleCopy));
@@ -187,12 +194,58 @@ class ServiceRequestIntegrationTest {
         mockMvc.perform(patch("/api/service-requests/{id}/status", 99999L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"status":"IN_PROGRESS"}
+                                {"status":"IN_WORKSHOP"}
                                 """))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get("/api/service-requests/{id}/history", 99999L))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void offersOnlyTheOldestUnpublishedEventOfEachRequest() throws Exception {
+        long requestId = createRequest();
+        changeStatus(requestId, "IN_WORKSHOP");
+
+        var batch = outboxEvents.lockNextPendingBatch(50, 20);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, batch.size());
+        org.junit.jupiter.api.Assertions.assertEquals("service-request.created.v1", batch.get(0).getEventType());
+    }
+
+    @Test
+    void rejectsDuplicatePlateRegardlessOfCaseAndSpacing() throws Exception {
+        String customerJson = mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Alex Tan","email":"alex@example.com"}
+                                """))
+                .andReturn().getResponse().getContentAsString();
+        long customerId = objectMapper.readTree(customerJson).get("id").asLong();
+        createVehicle(customerId, "DEMO 103");
+
+        mockMvc.perform(post("/api/vehicles").contentType(MediaType.APPLICATION_JSON)
+                        .content(vehicleJson(customerId, "demo103")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/vehicles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].customerName").value("Alex Tan"));
+    }
+
+    private long createVehicle(long customerId, String plate) throws Exception {
+        String json = mockMvc.perform(post("/api/vehicles").contentType(MediaType.APPLICATION_JSON)
+                        .content(vehicleJson(customerId, plate)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(json).get("id").asLong();
+    }
+
+    private String vehicleJson(long customerId, String plate) {
+        return """
+                {"customerId":%d,"plateNumber":"%s","make":"Perodua","model":"Myvi","year":2020}
+                """.formatted(customerId, plate);
     }
 
     private void changeStatus(long requestId, String status) throws Exception {
@@ -214,8 +267,8 @@ class ServiceRequestIntegrationTest {
         String requestJson = mockMvc.perform(post("/api/service-requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"customerId":%d,"title":"Test request","description":"Test description"}
-                                """.formatted(customer.get("id").asLong())))
+                                {"vehicleId":%d,"title":"Test job","description":"Test description","mileage":100}
+                                """.formatted(createVehicle(customer.get("id").asLong(), "DEMO102"))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(requestJson).get("id").asLong();

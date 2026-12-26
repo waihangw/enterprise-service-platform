@@ -62,6 +62,13 @@ class AuthIntegrationTest {
         mockMvc.perform(get("/api/service-requests")
                         .header("Authorization", "Bearer " + token.get("accessToken").asText()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/service-requests")
+                        .header("Authorization", "Bearer " + token.get("accessToken").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"vehicleId":1,"title":"Test","description":"Test","mileage":1}
+                                """))
+                .andExpect(status().isForbidden());
     }
 
     @Test

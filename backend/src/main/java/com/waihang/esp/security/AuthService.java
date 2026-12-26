@@ -1,5 +1,6 @@
 package com.waihang.esp.security;
 
+import com.waihang.esp.customer.DuplicateResourceException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,7 +31,7 @@ public class AuthService {
     public AppUser register(String fullName, String email, String password) {
         String normalisedEmail = email.trim().toLowerCase(Locale.ROOT);
         if (users.existsByEmailIgnoreCase(normalisedEmail)) {
-            throw new IllegalArgumentException("An account with this email already exists.");
+            throw new DuplicateResourceException("An account with this email already exists.");
         }
         return users.save(new AppUser(fullName.trim(), normalisedEmail,
                 passwordEncoder.encode(password), Role.USER));

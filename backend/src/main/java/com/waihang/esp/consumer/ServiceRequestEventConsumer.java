@@ -8,8 +8,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
-import java.util.UUID;
-
 @Component
 @ConditionalOnProperty(name = "app.kafka.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class ServiceRequestEventConsumer {
@@ -23,13 +21,6 @@ public class ServiceRequestEventConsumer {
 
     @KafkaListener(topics = "${app.kafka.service-request-topic}")
     public void consume(ConsumerRecord<String, String> record) {
-        final UUID key;
-        try {
-            key = UUID.fromString(record.key());
-        } catch (RuntimeException exception) {
-            throw new IllegalArgumentException("Kafka event key must be a UUID", exception);
-        }
-
         final OutboxMessage event;
         try {
             event = objectMapper.readValue(record.value(), OutboxMessage.class);
@@ -37,13 +28,13 @@ public class ServiceRequestEventConsumer {
             throw new IllegalArgumentException("Kafka event envelope is invalid", exception);
         }
 
-        if (event.eventId() == null || !key.equals(event.eventId())) {
-            throw new IllegalArgumentException("Kafka key does not match event ID");
-        }
-        if (event.eventType() == null || event.eventVersion() < 1
+        if (event.eventId() == null || event.eventType() == null || event.eventVersion() < 1
                 || event.aggregateType() == null || event.aggregateId() == null
                 || event.payload() == null) {
             throw new IllegalArgumentException("Kafka event envelope is missing required fields");
+        }
+        if (!event.aggregateId().toString().equals(record.key())) {
+            throw new IllegalArgumentException("Kafka key does not match aggregate ID");
         }
 
         // Returning successfully allows Kafka to commit the record offset.

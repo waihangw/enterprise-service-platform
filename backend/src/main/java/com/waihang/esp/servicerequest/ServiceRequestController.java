@@ -1,6 +1,8 @@
 package com.waihang.esp.servicerequest;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -23,7 +25,8 @@ public class ServiceRequestController {
     @ResponseStatus(HttpStatus.CREATED)
     public ServiceRequestResponse create(@Valid @RequestBody CreateServiceRequest request) {
         return ServiceRequestResponse.from(serviceRequestService.create(
-                request.customerId(), request.title(), request.description()));
+                request.vehicleId(), request.title(), request.description(),
+                request.mileage(), request.priority()));
     }
 
     @GetMapping
@@ -44,18 +47,26 @@ public class ServiceRequestController {
     }
 
     public record CreateServiceRequest(
-            @NotNull Long customerId,
+            @NotNull Long vehicleId,
             @NotBlank @Size(max = 160) String title,
-            @NotBlank @Size(max = 2000) String description) {}
+            @NotBlank @Size(max = 2000) String description,
+            @NotNull @Min(0) @Max(2_000_000) Integer mileage,
+            Priority priority) {}
 
     public record ChangeStatusRequest(@NotNull ServiceRequestStatus status,
                                       @Size(max = 500) String note) {}
 
-    public record ServiceRequestResponse(Long id, Long customerId, String customerName, String title,
+    public record ServiceRequestResponse(Long id, Long customerId, String customerName, Long vehicleId,
+            String plateNumber, String vehicleName, Integer mileage, Priority priority, String title,
             String description, ServiceRequestStatus status, long version, Instant createdAt) {
         static ServiceRequestResponse from(ServiceRequest request) {
+            var vehicle = request.getVehicle();
             return new ServiceRequestResponse(request.getId(), request.getCustomer().getId(),
-                    request.getCustomer().getName(), request.getTitle(), request.getDescription(),
+                    request.getCustomer().getName(),
+                    vehicle == null ? null : vehicle.getId(),
+                    vehicle == null ? null : vehicle.getPlateNumber(),
+                    vehicle == null ? null : vehicle.getMake() + " " + vehicle.getModel(),
+                    request.getMileage(), request.getPriority(), request.getTitle(), request.getDescription(),
                     request.getStatus(), request.getVersion(), request.getCreatedAt());
         }
     }

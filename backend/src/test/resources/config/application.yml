@@ -1,0 +1,4 @@
+# Test-only signing key. Loaded in addition to the main application.yml.
+security:
+  jwt:
+    secret: dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24tMTIzNDU2Nzg=
