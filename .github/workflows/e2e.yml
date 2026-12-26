@@ -7,6 +7,7 @@ on:
       - "frontend/**"
       - "docker-compose.yml"
       - ".env.example"
+      - "monitoring/**"
       - ".github/workflows/e2e.yml"
   workflow_dispatch:
 
@@ -23,7 +24,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Build and start every service
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: docker compose --profile monitoring up -d --build --wait --wait-timeout 300
         env:
           DEMO_MODE: "true"
           DEMO_SUPPORT_PASSWORD: e2e-only-password-123
@@ -48,9 +49,20 @@ jobs:
           done
           echo "Events were not all published and consumed" && exit 1
 
+      - name: Check that every Grafana panel has data
+        run: |
+          # Keep some traffic flowing so that rates have something to measure.
+          for i in $(seq 30); do curl -fsS -o /dev/null localhost:8080/api/health; sleep 1; done
+          curl -fsS -o /dev/null localhost:3000/api/dashboards/uid/esp-overview
+          jq -r '.panels[].targets[0].expr' monitoring/grafana/dashboards/overview.json | while read -r expr; do
+            value=$(curl -fsS -G localhost:9090/api/v1/query --data-urlencode "query=$expr" | jq -r '.data.result[0].value[1] // "none"')
+            echo "$expr => $value"
+            [ "$value" != none ] && [ "$value" != NaN ] || exit 1
+          done
+
       - name: Show container logs on failure
         if: failure()
-        run: docker compose logs --tail 200
+        run: docker compose --profile monitoring logs --tail 200
 
       - uses: actions/upload-artifact@v4
         if: always()

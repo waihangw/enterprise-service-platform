@@ -36,6 +36,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/health", "/api/auth/**").permitAll()
+                        // Served only on the separate management port.
+                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/service-requests").hasAnyRole("SUPPORT", "ADMIN")

@@ -170,6 +170,16 @@ This is a demo setup: one Kafka broker without persistent storage, one PostgreSQ
 
 The `Jenkinsfile` tests both applications and builds their images. From `main`, with the `REGISTRY` parameter set, it also pushes the images and deploys them, rolling back if the rollout fails. Its header lists the tools and credentials it needs. CI validates its syntax; it does not execute the pipeline.
 
+## Monitoring
+
+```bash
+docker compose --profile monitoring up --build
+```
+
+Grafana at `http://localhost:3000` opens on a dashboard showing request rate, errors, response time, Java heap and the outbox backlog. It is read-only and needs no login. Prometheus is at `http://localhost:9090`. Both are reachable only from your machine.
+
+The API serves metrics on port 8081 (`MANAGEMENT_PORT`), separate from the public API. Set up monitoring for demo use only: there are no alerts or long-term storage, and it is not part of the Kubernetes manifests. Stop it with `docker compose --profile monitoring down`.
+
 ## API overview
 
 | Method | Endpoint | Description |
