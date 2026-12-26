@@ -80,7 +80,10 @@ test('a support user takes a request from open to closed', async ({ page, reques
   // Reload so the board shows what the database holds, not only what the page remembers.
   await page.reload();
   await expect(column('CLOSED').locator(ticket)).toBeVisible();
-  await page.screenshot({ path: '../docs/dashboard.png' });
+  // Opt in, so an ordinary local run does not overwrite the README image.
+  if (process.env['UPDATE_SCREENSHOT']) {
+    await page.screenshot({ path: '../docs/dashboard.png' });
+  }
 });
 
 test('a newly registered user cannot see service requests', async ({ page, request }) => {

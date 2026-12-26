@@ -9,9 +9,6 @@ on:
       - ".github/workflows/e2e.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -47,6 +44,8 @@ jobs:
             -c "UPDATE app_users SET role='SUPPORT' WHERE email='support@example.com'"
 
       - name: Run browser tests
+        env:
+          UPDATE_SCREENSHOT: "1"
         working-directory: frontend
         run: |
           npm ci
@@ -75,11 +74,3 @@ jobs:
           path: |
             docs/dashboard.png
             frontend/test-results/
-
-      - name: Commit the screenshot (temporary)
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/dashboard.png
-          git commit -m "Add dashboard screenshot from the end-to-end run"
-          git push origin HEAD:e2e-tests
