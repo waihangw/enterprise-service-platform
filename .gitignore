@@ -11,3 +11,5 @@ node_modules/
 dist/
 coverage/
 .angular/
+frontend/test-results/
+frontend/playwright-report/
