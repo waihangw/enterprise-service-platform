@@ -11,9 +11,6 @@ on:
       - ".github/workflows/e2e.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -39,13 +36,6 @@ jobs:
         run: |
           npm ci
           npm run e2e
-
-      - name: TEMPORARY commit screenshots
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/dashboard.png docs/request-detail.png docs/sign-in.png
-          git commit -m "Update README screenshots from CI" && git push origin HEAD:vehicle-service-centre
 
       - name: Check that every event went through Kafka
         run: |
