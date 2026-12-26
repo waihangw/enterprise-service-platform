@@ -1,0 +1,48 @@
+name: Temporary screenshot capture
+on:
+  push:
+    branches: [readme-polish]
+permissions:
+  contents: write
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: docker compose --profile monitoring up -d --build --wait --wait-timeout 300
+        env:
+          DEMO_MODE: "true"
+          DEMO_SUPPORT_PASSWORD: e2e-only-password-123
+      - working-directory: frontend
+        env:
+          UPDATE_SCREENSHOT: "1"
+          TZ: Asia/Kuala_Lumpur
+        run: |
+          npm ci
+          npm run e2e
+          token=$(curl -fsS localhost:8080/api/auth/token -H 'Content-Type: application/json' \
+            -d '{"email":"support@example.com","password":"e2e-only-password-123"}' | jq -r .accessToken)
+          for i in $(seq 180); do
+            curl -fsS -o /dev/null -H "Authorization: Bearer $token" localhost:8080/api/service-requests
+            [ $((i % 3)) = 0 ] && curl -fsS -o /dev/null -H "Authorization: Bearer $token" localhost:8080/api/customers
+            sleep 1
+          done
+          cat > shot.js <<'JS'
+          const { chromium } = require('@playwright/test');
+          (async () => {
+            const browser = await chromium.launch({ channel: 'chrome' });
+            const page = await browser.newPage({ viewport: { width: 1400, height: 830 } });
+            await page.goto('http://localhost:3000/d/esp-overview?kiosk&from=now-3m&to=now');
+            await page.waitForTimeout(10000);
+            await page.screenshot({ path: '../docs/grafana.png' });
+            await browser.close();
+          })();
+          JS
+          node shot.js
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs && git commit -m "Update README screenshots from CI" && git push origin HEAD:readme-polish

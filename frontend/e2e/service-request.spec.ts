@@ -3,8 +3,17 @@ import { APIRequestContext, expect, Page, test } from '@playwright/test';
 const API = 'http://localhost:8080/api';
 const SUPPORT = { email: 'support@example.com', password: 'e2e-only-password-123' };
 
+/** Refreshes a README image. Opt in, so an ordinary local run does not overwrite them. */
+async function capture(page: Page, name: string) {
+  if (process.env['UPDATE_SCREENSHOT']) {
+    await page.screenshot({ path: `../docs/${name}.png`, animations: 'disabled' });
+  }
+}
+
 async function signIn(page: Page) {
   await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await capture(page, 'sign-in');
   await page.getByLabel('Email').fill(SUPPORT.email);
   await page.getByLabel('Password').fill(SUPPORT.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -69,6 +78,8 @@ test('a support user takes a request from open to closed', async ({ page, reques
   await ticket.click();
   const panel = page.locator('.panel');
   await panel.getByLabel('Note for this change').fill('Password reset sent');
+  await expect(panel.locator('.timeline li')).toHaveCount(2);
+  await capture(page, 'request-detail');
   await panel.getByRole('button', { name: 'Move to Resolved' }).click();
   await expect(panel.locator('.timeline')).toContainText('Password reset sent');
 
@@ -80,10 +91,7 @@ test('a support user takes a request from open to closed', async ({ page, reques
   // Reload so the board shows what the database holds, not only what the page remembers.
   await page.reload();
   await expect(column('CLOSED').locator(ticket)).toBeVisible();
-  // Opt in, so an ordinary local run does not overwrite the README image.
-  if (process.env['UPDATE_SCREENSHOT']) {
-    await page.screenshot({ path: '../docs/dashboard.png' });
-  }
+  await capture(page, 'dashboard');
 });
 
 test('a newly registered user cannot see service requests', async ({ page, request }) => {
