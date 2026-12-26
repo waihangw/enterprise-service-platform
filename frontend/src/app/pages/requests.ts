@@ -1,9 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Api, errorMessage } from '../core/api';
 import { Auth } from '../core/auth';
+import { statusSummary } from '../core/status-summary';
 import { Customer, HistoryEntry, NEXT_STATUSES, ServiceRequest, Status } from '../core/models';
 
 @Component({
@@ -58,6 +59,19 @@ export class Requests implements OnInit {
   });
 
   readonly note = this.fb.control('', Validators.maxLength(500));
+
+  constructor() {
+    // Counts cover all requests, not just those matching the search box.
+    effect(() => {
+      const all = this.requests();
+      statusSummary.set(
+        this.auth.isStaff()
+          ? this.columns.map((c) => ({ ...c, count: all.filter((r) => r.status === c.status).length }))
+          : [],
+      );
+    });
+    inject(DestroyRef).onDestroy(() => statusSummary.set([]));
+  }
 
   ngOnInit() {
     if (this.auth.isStaff()) {
