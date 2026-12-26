@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Customer, HistoryEntry, ServiceRequest, Status } from './models';
+import { Customer, HistoryEntry, Priority, ServiceRequest, Status, Vehicle } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -14,11 +14,25 @@ export class Api {
     return this.http.post<Customer>('/api/customers', body);
   }
 
+  vehicles() {
+    return this.http.get<Vehicle[]>('/api/vehicles');
+  }
+
+  createVehicle(body: Omit<Vehicle, 'id' | 'customerName'>) {
+    return this.http.post<Vehicle>('/api/vehicles', body);
+  }
+
   requests() {
     return this.http.get<ServiceRequest[]>('/api/service-requests');
   }
 
-  createRequest(body: { customerId: number; title: string; description: string }) {
+  createRequest(body: {
+    vehicleId: number;
+    mileage: number;
+    priority: Priority;
+    title: string;
+    description: string;
+  }) {
     return this.http.post<ServiceRequest>('/api/service-requests', body);
   }
 

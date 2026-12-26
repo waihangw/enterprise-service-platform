@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/customers").hasAnyRole("SUPPORT", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/vehicles").hasAnyRole("SUPPORT", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/vehicles").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/service-requests").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/service-requests/**").hasAnyRole("SUPPORT", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/service-requests/**").hasAnyRole("SUPPORT", "ADMIN")

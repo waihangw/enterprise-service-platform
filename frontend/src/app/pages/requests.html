@@ -1,13 +1,14 @@
 @if (!auth.isStaff()) {
   <p class="empty-page">
-    Your account does not have access to service requests. Ask a support administrator.
+    Your account does not have access to job cards. Ask a service administrator.
   </p>
 } @else {
   <div class="toolbar">
-    <h2>Service requests</h2>
-    <input class="search" type="search" [formControl]="search" placeholder="Search by title, customer or #" aria-label="Search requests" />
+    <h2>Job cards</h2>
+    <input class="search" type="search" [formControl]="search" placeholder="Search by plate, fault, owner or #" aria-label="Search job cards" />
     <button type="button" class="secondary" (click)="open('customer')">Add customer</button>
-    <button type="button" (click)="open('request')">New request</button>
+    <button type="button" class="secondary" (click)="open('vehicle')">Add vehicle</button>
+    <button type="button" (click)="open('request')">New job card</button>
   </div>
 
   @if (error()) {
@@ -35,6 +36,12 @@
             (dragend)="dragged.set(null)"
             (click)="select(request)"
           >
+            @if (request.plateNumber) {
+              <span class="plate">{{ request.plateNumber }}</span>
+            }
+            @if (request.priority === 'URGENT') {
+              <span class="urgent">Urgent</span>
+            }
             <strong>{{ request.title }}</strong>
             <span>{{ request.customerName }}</span>
             <small>#{{ request.id }}, {{ request.createdAt | date: 'd MMM' }}</small>
@@ -48,11 +55,23 @@
 
   @if (selected(); as request) {
     <div class="scrim" (click)="close()"></div>
-    <aside class="panel" [attr.data-status]="request.status" [attr.aria-label]="'Request ' + request.id">
+    <aside class="panel" [attr.data-status]="request.status" [attr.aria-label]="'Job card ' + request.id">
       <button type="button" class="secondary close" (click)="close()">Close</button>
       <p class="meta">#{{ request.id }} for {{ request.customerName }}</p>
       <h2>{{ request.title }}</h2>
       <span class="badge">{{ label(request.status) }}</span>
+      <dl class="facts">
+        @if (request.plateNumber) {
+          <dt>Vehicle</dt>
+          <dd><span class="plate">{{ request.plateNumber }}</span> {{ request.vehicleName }}</dd>
+        }
+        @if (request.mileage !== null) {
+          <dt>Mileage</dt>
+          <dd>{{ request.mileage | number }} km</dd>
+        }
+        <dt>Priority</dt>
+        <dd>{{ request.priority === 'URGENT' ? 'Urgent' : request.priority === 'LOW' ? 'Low' : 'Normal' }}</dd>
+      </dl>
       <p class="description">{{ request.description }}</p>
 
       @if (next[request.status].length) {
@@ -83,12 +102,45 @@
 
   <dialog #requestDialog>
     <form [formGroup]="requestForm" (ngSubmit)="addRequest()">
-      <h2>New request</h2>
+      <h2>New job card</h2>
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
       <label>
-        Customer
+        Vehicle
+        <select formControlName="vehicleId">
+          <option [ngValue]="0">Select a vehicle</option>
+          @for (vehicle of vehicles(); track vehicle.id) {
+            <option [ngValue]="vehicle.id">{{ vehicle.plateNumber }}, {{ vehicle.make }} {{ vehicle.model }} ({{ vehicle.customerName }})</option>
+          }
+        </select>
+      </label>
+      <label>Mileage (km) <input type="number" formControlName="mileage" min="0" /></label>
+      <label>
+        Priority
+        <select formControlName="priority">
+          <option value="LOW">Low</option>
+          <option value="NORMAL">Normal</option>
+          <option value="URGENT">Urgent</option>
+        </select>
+      </label>
+      <label>Reported fault <input formControlName="title" /></label>
+      <label>Details <textarea formControlName="description" rows="3"></textarea></label>
+      <div class="actions end">
+        <button type="button" class="secondary" (click)="requestDialog.close()">Cancel</button>
+        <button type="submit" [disabled]="requestForm.invalid">Create job card</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog #vehicleDialog>
+    <form [formGroup]="vehicleForm" (ngSubmit)="addVehicle()">
+      <h2>Add vehicle</h2>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <label>
+        Owner
         <select formControlName="customerId">
           <option [ngValue]="0">Select a customer</option>
           @for (customer of customers(); track customer.id) {
@@ -96,11 +148,13 @@
           }
         </select>
       </label>
-      <label>Title <input formControlName="title" /></label>
-      <label>Description <textarea formControlName="description" rows="4"></textarea></label>
+      <label>Plate number <input formControlName="plateNumber" /></label>
+      <label>Make <input formControlName="make" /></label>
+      <label>Model <input formControlName="model" /></label>
+      <label>Year <input type="number" formControlName="year" /></label>
       <div class="actions end">
-        <button type="button" class="secondary" (click)="requestDialog.close()">Cancel</button>
-        <button type="submit" [disabled]="requestForm.invalid">Create request</button>
+        <button type="button" class="secondary" (click)="vehicleDialog.close()">Cancel</button>
+        <button type="submit" [disabled]="vehicleForm.invalid">Add vehicle</button>
       </div>
     </form>
   </dialog>

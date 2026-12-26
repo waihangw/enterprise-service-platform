@@ -1,29 +1,30 @@
-# Enterprise Service Platform
+# Vehicle Service Centre Platform
 
 [![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
 [![Frontend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/frontend-ci.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/frontend-ci.yml)
 [![End-to-end](https://github.com/waihangw/enterprise-service-platform/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/e2e.yml)
 [![Deployment](https://github.com/waihangw/enterprise-service-platform/actions/workflows/deployment.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/deployment.yml)
 
-A full-stack application for managing customer service requests from open to closed, built with Spring Boot, Angular, PostgreSQL and Apache Kafka.
+A full-stack workshop application that tracks cars from booking to collection, built with Spring Boot, Angular, PostgreSQL and Apache Kafka.
 
 > This is a personal portfolio project with fictional data. It is not affiliated with or derived from any employer's systems.
 
-![Status board with requests in Open, In progress, Resolved and Closed columns](docs/dashboard.png)
+![Job card board with Booked, In workshop, Ready for collection and Collected columns](docs/dashboard.png)
 
 ## Features
 
-- **Status board:** drag and drop, search, and forms for new customers and requests
-- **Controlled lifecycle:** only valid status changes are accepted, and each one is recorded in the request history
+- **Job card board:** drag and drop, search by plate, fault or owner, and urgent jobs listed first
+- **Customers and vehicles:** each job card records the vehicle, mileage and priority
+- **Controlled lifecycle:** only valid status changes are accepted, and each one is recorded in the job history
 - **Reliable events:** a transactional outbox publishes to Kafka, with retries, duplicate-safe consumption and a dead-letter topic
 - **Security:** JWT authentication, BCrypt password hashing and role-based access
 - **Operations:** Docker Compose, Kubernetes manifests, a Jenkins pipeline and Grafana monitoring
 
 ## Screenshots
 
-| Request detail and history | Sign in |
+| Job card and history | Sign in |
 |---|---|
-| ![Detail panel with a note field and status history](docs/request-detail.png) | ![Sign-in page showing the request lifecycle](docs/sign-in.png) |
+| ![Detail panel with a note field and status history](docs/request-detail.png) | ![Sign-in page showing the job card lifecycle](docs/sign-in.png) |
 
 **Grafana monitoring**
 
@@ -81,7 +82,7 @@ The publisher, consumer and API run in the same Spring Boot application, organis
 | Unit | Business rules, controllers, outbox publisher and consumer |
 | Integration | Authentication, roles and persistence on PostgreSQL; event handling on a real Kafka broker |
 | Frontend | Sign-in, permissions and status rules |
-| End-to-end | A request from open to closed in a browser, with every event published and consumed |
+| End-to-end | A job card from booking to collection in a browser, with every event published and consumed |
 | Deployment | Browser tests on a temporary Kubernetes cluster, and Jenkinsfile syntax |
 
 ```bash
@@ -155,7 +156,7 @@ The `Jenkinsfile` tests both applications and builds their images. From `main`, 
 
 ```text
 enterprise-service-platform/
-├── backend/        # Spring Boot API: customer, servicerequest, outbox, consumer, security
+├── backend/        # Spring Boot API: customer, vehicle, servicerequest (job cards), outbox, consumer, security
 ├── frontend/       # Angular dashboard and Playwright tests
 ├── k8s/            # Kubernetes manifests
 ├── monitoring/     # Prometheus and Grafana configuration
@@ -173,9 +174,11 @@ enterprise-service-platform/
 | POST | `/api/auth/token` | Authenticate and issue a JWT (30-minute expiry) |
 | POST | `/api/customers` | Create a customer |
 | GET | `/api/customers` | List customers |
-| POST | `/api/service-requests` | Create a service request |
-| GET | `/api/service-requests` | List service requests |
-| PATCH | `/api/service-requests/{id}/status` | Change request status |
+| POST | `/api/vehicles` | Register a vehicle |
+| GET | `/api/vehicles` | List vehicles |
+| POST | `/api/service-requests` | Create a job card |
+| GET | `/api/service-requests` | List job cards |
+| PATCH | `/api/service-requests/{id}/status` | Change job card status |
 | GET | `/api/service-requests/{id}/history` | Retrieve status audit history |
 
 ### Example: create a customer
@@ -186,30 +189,45 @@ enterprise-service-platform/
 }
 ```
 
-### Example: create a service request
+### Example: register a vehicle
 ```json
 {
   "customerId": 1,
-  "title": "Unable to access account",
-  "description": "The customer cannot sign in."
+  "plateNumber": "DEMO 101",
+  "make": "Perodua",
+  "model": "Myvi",
+  "year": 2021
 }
 ```
 
-### Example: move a request through its lifecycle
+### Example: create a job card
+The API calls a job card a service request.
+
+```json
+{
+  "vehicleId": 1,
+  "title": "Brake noise when stopping",
+  "description": "Squeal from the front wheels.",
+  "mileage": 38500,
+  "priority": "URGENT"
+}
+```
+
+### Example: move a job card through its lifecycle
 `PATCH /api/service-requests/1/status`
 
 ```json
 {
-  "status": "IN_PROGRESS",
-  "note": "Assigned to the support team."
+  "status": "IN_WORKSHOP",
+  "note": "Assigned to a technician."
 }
 ```
 
 Allowed transitions:
-- `OPEN → IN_PROGRESS`
-- `IN_PROGRESS → RESOLVED`
-- `RESOLVED → IN_PROGRESS` (reopen)
-- `RESOLVED → CLOSED`
+- `BOOKED → IN_WORKSHOP`
+- `IN_WORKSHOP → READY`
+- `READY → IN_WORKSHOP` (rework)
+- `READY → COLLECTED`
 
 Invalid transitions return `409 Conflict`. Every creation and successful status change is recorded in the audit history.
 
@@ -218,12 +236,16 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - Register: `POST /api/auth/register` with `fullName`, `email`, and a password of at least 12 characters.
 - Login: `POST /api/auth/token` with `email` and `password`; use the returned access token as `Authorization: Bearer <token>`.
 - Public registration always assigns `USER`. Elevated `SUPPORT` and `ADMIN` roles must be provisioned by a trusted operator; clients cannot request them during registration.
-- `SUPPORT` and `ADMIN` can manage customers and service requests. `USER` accounts have no access to these until accounts are linked to customer records.
+- `SUPPORT` and `ADMIN` can manage customers, vehicles and job cards. `USER` accounts have no access to these until accounts are linked to customer records.
 - Set a unique, randomly generated Base64 JWT signing key of at least 256 bits using `JWT_SECRET`. There is no default, so the application will not start without it.
 
 ## Roadmap
 
-- [ ] Asynchronous notifications
+- [ ] Promised completion time, with overdue jobs highlighted
+- [ ] Service history per vehicle
+- [ ] Quote approval before work starts
+- [ ] Bulk vehicle import from CSV
+- [ ] Notify the customer when the car is ready
 - [ ] Pagination and login rate limiting
 - [ ] Link user accounts to customer records
 - [ ] OpenAPI documentation

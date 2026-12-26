@@ -6,6 +6,7 @@ import java.time.Instant;
 public record ServiceRequestEvent(
         Long serviceRequestId,
         Long customerId,
+        String plateNumber,
         String title,
         String status,
         Instant occurredAt

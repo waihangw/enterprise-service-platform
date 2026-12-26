@@ -1,15 +1,15 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Api, errorMessage } from '../core/api';
 import { Auth } from '../core/auth';
 import { statusSummary } from '../core/status-summary';
-import { Customer, HistoryEntry, NEXT_STATUSES, ServiceRequest, Status } from '../core/models';
+import { Customer, HistoryEntry, NEXT_STATUSES, Priority, ServiceRequest, Status, Vehicle } from '../core/models';
 
 @Component({
   selector: 'app-requests',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe],
   templateUrl: './requests.html',
   host: { '(document:keydown.escape)': 'close()' },
 })
@@ -21,6 +21,7 @@ export class Requests implements OnInit {
 
   readonly requests = signal<ServiceRequest[]>([]);
   readonly customers = signal<Customer[]>([]);
+  readonly vehicles = signal<Vehicle[]>([]);
   readonly selected = signal<ServiceRequest | null>(null);
   readonly history = signal<HistoryEntry[]>([]);
   readonly error = signal('');
@@ -29,22 +30,30 @@ export class Requests implements OnInit {
   readonly dragged = signal<ServiceRequest | null>(null);
 
   readonly columns: { status: Status; label: string }[] = [
-    { status: 'OPEN', label: 'Open' },
-    { status: 'IN_PROGRESS', label: 'In progress' },
-    { status: 'RESOLVED', label: 'Resolved' },
-    { status: 'CLOSED', label: 'Closed' },
+    { status: 'BOOKED', label: 'Booked' },
+    { status: 'IN_WORKSHOP', label: 'In workshop' },
+    { status: 'READY', label: 'Ready for collection' },
+    { status: 'COLLECTED', label: 'Collected' },
   ];
   readonly search = this.fb.control('');
   private readonly query = toSignal(this.search.valueChanges, { initialValue: '' });
   readonly board = computed(() => {
     const q = this.query().trim().toLowerCase();
     const matches = this.requests().filter((r) =>
-      `#${r.id} ${r.title} ${r.customerName}`.toLowerCase().includes(q),
+      `#${r.id} ${r.plateNumber ?? ''} ${r.title} ${r.customerName}`.toLowerCase().includes(q),
     );
-    return this.columns.map((c) => ({ ...c, items: matches.filter((r) => r.status === c.status) }));
+    // Urgent jobs sit at the top of their column.
+    const rank = { URGENT: 0, NORMAL: 1, LOW: 2 };
+    return this.columns.map((c) => ({
+      ...c,
+      items: matches
+        .filter((r) => r.status === c.status)
+        .sort((a, b) => rank[a.priority] - rank[b.priority] || a.id - b.id),
+    }));
   });
 
   private readonly requestDialog = viewChild<ElementRef<HTMLDialogElement>>('requestDialog');
+  private readonly vehicleDialog = viewChild<ElementRef<HTMLDialogElement>>('vehicleDialog');
   private readonly customerDialog = viewChild<ElementRef<HTMLDialogElement>>('customerDialog');
 
   readonly customerForm = this.fb.group({
@@ -52,8 +61,18 @@ export class Requests implements OnInit {
     email: ['', [Validators.required, Validators.email, Validators.maxLength(180)]],
   });
 
-  readonly requestForm = this.fb.group({
+  readonly vehicleForm = this.fb.group({
     customerId: [0, Validators.min(1)],
+    plateNumber: ['', [Validators.required, Validators.maxLength(16), Validators.pattern('[A-Za-z0-9 ]+')]],
+    make: ['', [Validators.required, Validators.maxLength(60)]],
+    model: ['', [Validators.required, Validators.maxLength(60)]],
+    year: [new Date().getFullYear(), [Validators.required, Validators.min(1900), Validators.max(2100)]],
+  });
+
+  readonly requestForm = this.fb.group({
+    vehicleId: [0, Validators.min(1)],
+    mileage: [0, [Validators.required, Validators.min(0), Validators.max(2_000_000)]],
+    priority: this.fb.control<Priority>('NORMAL'),
     title: ['', [Validators.required, Validators.maxLength(160)]],
     description: ['', [Validators.required, Validators.maxLength(2000)]],
   });
@@ -83,9 +102,9 @@ export class Requests implements OnInit {
     return this.columns.find((c) => c.status === status)!.label;
   }
 
-  open(dialog: 'request' | 'customer') {
+  open(dialog: 'request' | 'vehicle' | 'customer') {
     this.error.set('');
-    const ref = dialog === 'request' ? this.requestDialog() : this.customerDialog();
+    const ref = { request: this.requestDialog, vehicle: this.vehicleDialog, customer: this.customerDialog }[dialog]();
     ref?.nativeElement.showModal();
   }
 
@@ -125,6 +144,7 @@ export class Requests implements OnInit {
         this.fail(e);
       },
     });
+    this.api.vehicles().subscribe({ next: (v) => this.vehicles.set(v), error: (e) => this.fail(e) });
     this.api.customers().subscribe({ next: (c) => this.customers.set(c), error: (e) => this.fail(e) });
   }
 
@@ -133,10 +153,24 @@ export class Requests implements OnInit {
     this.api.createCustomer(this.customerForm.getRawValue()).subscribe({
       next: (customer) => {
         this.customers.update((all) => [...all, customer]);
-        this.requestForm.patchValue({ customerId: customer.id });
+        this.vehicleForm.patchValue({ customerId: customer.id });
         this.customerForm.reset();
         this.customerDialog()?.nativeElement.close();
         this.notice.set(`Added ${customer.name}`);
+      },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  addVehicle() {
+    this.error.set('');
+    this.api.createVehicle(this.vehicleForm.getRawValue()).subscribe({
+      next: (vehicle) => {
+        this.vehicles.update((all) => [...all, vehicle]);
+        this.requestForm.patchValue({ vehicleId: vehicle.id });
+        this.vehicleForm.reset();
+        this.vehicleDialog()?.nativeElement.close();
+        this.notice.set(`Added ${vehicle.plateNumber}`);
       },
       error: (e) => this.fail(e),
     });
@@ -148,7 +182,7 @@ export class Requests implements OnInit {
       next: () => {
         this.requestForm.reset();
         this.requestDialog()?.nativeElement.close();
-        this.notice.set('Request created');
+        this.notice.set('Job card created');
         this.load();
       },
       error: (e) => this.fail(e),
@@ -163,8 +197,8 @@ export class Requests implements OnInit {
   }
 
   move(request: ServiceRequest, status: Status) {
-    // Closed is final in the backend, so confirm before a button press or a drop commits it.
-    if (status === 'CLOSED' && !confirm(`Close #${request.id}? A closed request cannot be reopened.`)) {
+    // Collected is final in the backend, so confirm before a button press or a drop commits it.
+    if (status === 'COLLECTED' && !confirm(`Mark job #${request.id} as collected? This cannot be undone.`)) {
       return;
     }
     this.error.set('');

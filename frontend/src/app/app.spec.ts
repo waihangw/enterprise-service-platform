@@ -51,27 +51,29 @@ describe('dashboard', () => {
     const fixture = TestBed.createComponent(Requests);
     await fixture.whenStable();
     fixture.componentInstance.selected.set({
-      id: 1, customerId: 1, customerName: 'Alex', title: 'Login', description: 'x',
-      status: 'RESOLVED', createdAt: '2026-01-01T00:00:00Z',
+      id: 1, customerId: 1, customerName: 'Alex', vehicleId: 1, plateNumber: 'DEMO101', vehicleName: 'Perodua Myvi',
+      mileage: 42000, priority: 'NORMAL', title: 'Brake noise', description: 'x',
+      status: 'READY', createdAt: '2026-01-01T00:00:00Z',
     });
     await fixture.whenStable();
 
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain('Move to In progress');
-    expect(text).toContain('Move to Closed');
-    expect(text).not.toContain('Move to Resolved');
+    expect(text).toContain('Move to In workshop');
+    expect(text).toContain('Move to Collected');
+    expect(text).not.toContain('Move to Ready for collection');
   });
 
   it('allows dropping a card only on a valid next column', () => {
     signIn('SUPPORT');
     const component = TestBed.createComponent(Requests).componentInstance;
     component.dragged.set({
-      id: 1, customerId: 1, customerName: 'Alex', title: 'Login', description: 'x',
-      status: 'OPEN', createdAt: '2026-01-01T00:00:00Z',
+      id: 1, customerId: 1, customerName: 'Alex', vehicleId: 1, plateNumber: 'DEMO101', vehicleName: 'Perodua Myvi',
+      mileage: 42000, priority: 'NORMAL', title: 'Brake noise', description: 'x',
+      status: 'BOOKED', createdAt: '2026-01-01T00:00:00Z',
     });
 
-    expect(component.canDrop('IN_PROGRESS')).toBe(true);
-    expect(component.canDrop('CLOSED')).toBe(false);
+    expect(component.canDrop('IN_WORKSHOP')).toBe(true);
+    expect(component.canDrop('COLLECTED')).toBe(false);
   });
 
   it('turns both backend error shapes into a message', () => {

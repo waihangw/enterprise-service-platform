@@ -66,7 +66,7 @@ class AuthIntegrationTest {
                         .header("Authorization", "Bearer " + token.get("accessToken").asText())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"customerId":1,"title":"Test","description":"Test"}
+                                {"vehicleId":1,"title":"Test","description":"Test","mileage":1}
                                 """))
                 .andExpect(status().isForbidden());
     }

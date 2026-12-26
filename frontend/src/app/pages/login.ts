@@ -10,12 +10,12 @@ import { Auth } from '../core/auth';
   template: `
     <div class="signin">
       <section class="intro">
-        <h2>Every request, from open to closed.</h2>
+        <h2>Every car, from booking to collection.</h2>
         <ol>
-          <li data-status="OPEN">Open</li>
-          <li data-status="IN_PROGRESS">In progress</li>
-          <li data-status="RESOLVED">Resolved</li>
-          <li data-status="CLOSED">Closed</li>
+          <li data-status="BOOKED">Booked</li>
+          <li data-status="IN_WORKSHOP">In workshop</li>
+          <li data-status="READY">Ready for collection</li>
+          <li data-status="COLLECTED">Collected</li>
         </ol>
       </section>
       <form [formGroup]="form" (ngSubmit)="submit()">

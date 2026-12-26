@@ -10,15 +10,15 @@ import { statusSummary } from './core/status-summary';
     <header class="topbar">
       <a class="brand" routerLink="/requests">
         <span class="mark" aria-hidden="true">
-          <i data-status="OPEN"></i><i data-status="IN_PROGRESS"></i>
-          <i data-status="RESOLVED"></i><i data-status="CLOSED"></i>
+          <i data-status="BOOKED"></i><i data-status="IN_WORKSHOP"></i>
+          <i data-status="READY"></i><i data-status="COLLECTED"></i>
         </span>
-        <h1>Service<span>Enterprise platform</span></h1>
+        <h1>Workshop<span>Vehicle service centre</span></h1>
       </a>
 
       @if (auth.token()) {
         @if (summary().length) {
-          <ul class="pulse" aria-label="Requests by status">
+          <ul class="pulse" aria-label="Job cards by status">
             @for (item of summary(); track item.status) {
               <li [attr.data-status]="item.status">
                 <strong>{{ item.count }}</strong> {{ item.label }}
@@ -28,7 +28,7 @@ import { statusSummary } from './core/status-summary';
         }
         <div class="user">
           <span class="avatar" aria-hidden="true">{{ auth.role()?.charAt(0) }}</span>
-          <span class="role">{{ auth.role() === 'ADMIN' ? 'Admin' : auth.role() === 'SUPPORT' ? 'Support' : 'User' }}</span>
+          <span class="role">{{ auth.role() === 'ADMIN' ? 'Admin' : auth.role() === 'SUPPORT' ? 'Advisor' : 'User' }}</span>
           <button type="button" (click)="logout()">Sign out</button>
         </div>
       }
