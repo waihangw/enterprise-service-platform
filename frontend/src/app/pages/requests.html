@@ -1,0 +1,122 @@
+@if (!auth.isStaff()) {
+  <p class="empty-page">
+    Your account does not have access to service requests. Ask a support administrator.
+  </p>
+} @else {
+  <div class="toolbar">
+    <h2>Service requests</h2>
+    <input class="search" type="search" [formControl]="search" placeholder="Search by title, customer or #" aria-label="Search requests" />
+    <button type="button" class="secondary" (click)="open('customer')">Add customer</button>
+    <button type="button" (click)="open('request')">New request</button>
+  </div>
+
+  @if (error()) {
+    <p class="error banner" role="alert">{{ error() }}</p>
+  }
+  <p class="notice" role="status">{{ notice() }}</p>
+
+  <div class="board" [attr.aria-busy]="loading()">
+    @for (column of board(); track column.status) {
+      <section
+        class="column"
+        [attr.data-status]="column.status"
+        [class.target]="canDrop(column.status)"
+        (dragover)="canDrop(column.status) && $event.preventDefault()"
+        (drop)="drop($event, column.status)"
+      >
+        <h3>{{ column.label }} <span class="count">{{ column.items.length }}</span></h3>
+        @for (request of column.items; track request.id) {
+          <button
+            type="button"
+            class="ticket"
+            [class.active]="selected()?.id === request.id"
+            [draggable]="next[request.status].length > 0"
+            (dragstart)="dragStart($event, request)"
+            (dragend)="dragged.set(null)"
+            (click)="select(request)"
+          >
+            <strong>{{ request.title }}</strong>
+            <span>{{ request.customerName }}</span>
+            <small>#{{ request.id }}, {{ request.createdAt | date: 'd MMM' }}</small>
+          </button>
+        } @empty {
+          <p class="empty">{{ loading() ? 'Loading' : search.value ? 'No matches' : 'Nothing here' }}</p>
+        }
+      </section>
+    }
+  </div>
+
+  @if (selected(); as request) {
+    <div class="scrim" (click)="close()"></div>
+    <aside class="panel" [attr.data-status]="request.status" [attr.aria-label]="'Request ' + request.id">
+      <button type="button" class="secondary close" (click)="close()">Close</button>
+      <p class="meta">#{{ request.id }} for {{ request.customerName }}</p>
+      <h2>{{ request.title }}</h2>
+      <span class="badge">{{ label(request.status) }}</span>
+      <p class="description">{{ request.description }}</p>
+
+      @if (next[request.status].length) {
+        <label>Note for this change (optional) <textarea rows="2" [formControl]="note"></textarea></label>
+        <div class="actions">
+          @for (status of next[request.status]; track status) {
+            <button type="button" [disabled]="note.invalid" (click)="move(request, status)">
+              Move to {{ label(status) }}
+            </button>
+          }
+        </div>
+      }
+
+      <h3>History</h3>
+      <ol class="timeline">
+        @for (entry of history(); track entry.id) {
+          <li [attr.data-status]="entry.newStatus">
+            <strong>{{ label(entry.newStatus) }}</strong>
+            <time>{{ entry.changedAt | date: 'd MMM y, h:mm a' }}</time>
+            @if (entry.note) {
+              <p>{{ entry.note }}</p>
+            }
+          </li>
+        }
+      </ol>
+    </aside>
+  }
+
+  <dialog #requestDialog>
+    <form [formGroup]="requestForm" (ngSubmit)="addRequest()">
+      <h2>New request</h2>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <label>
+        Customer
+        <select formControlName="customerId">
+          <option [ngValue]="0">Select a customer</option>
+          @for (customer of customers(); track customer.id) {
+            <option [ngValue]="customer.id">{{ customer.name }} ({{ customer.email }})</option>
+          }
+        </select>
+      </label>
+      <label>Title <input formControlName="title" /></label>
+      <label>Description <textarea formControlName="description" rows="4"></textarea></label>
+      <div class="actions end">
+        <button type="button" class="secondary" (click)="requestDialog.close()">Cancel</button>
+        <button type="submit" [disabled]="requestForm.invalid">Create request</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog #customerDialog>
+    <form [formGroup]="customerForm" (ngSubmit)="addCustomer()">
+      <h2>Add customer</h2>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <label>Name <input formControlName="name" /></label>
+      <label>Email <input type="email" formControlName="email" /></label>
+      <div class="actions end">
+        <button type="button" class="secondary" (click)="customerDialog.close()">Cancel</button>
+        <button type="submit" [disabled]="customerForm.invalid">Add customer</button>
+      </div>
+    </form>
+  </dialog>
+}

@@ -2,9 +2,9 @@
 
 [![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
 
-A portfolio-grade enterprise application demonstrating backend engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, automated tests and CI/CD.
+A portfolio-grade enterprise application demonstrating full-stack engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, an Angular dashboard, automated tests and CI/CD.
 
-> **Status:** Backend foundation — in active development. This is a fictional portfolio project and is not affiliated with or derived from any employer's proprietary systems.
+> **Status:** In active development. This is a fictional portfolio project and is not affiliated with or derived from any employer's proprietary systems.
 
 ## Technology
 - Java 21, Spring Boot 3.4
@@ -15,9 +15,10 @@ A portfolio-grade enterprise application demonstrating backend engineering pract
 - Maven
 - Docker Compose
 - GitHub Actions
-- Planned: Angular dashboard
+- Angular 22 dashboard (TypeScript, Vitest)
 
 ## Current capabilities
+- Angular dashboard: a status board with drag and drop, search, customer and request forms, and a detail panel with history
 - Health endpoint
 - Create and list customers
 - Create and list service requests
@@ -79,6 +80,7 @@ enterprise-service-platform/
 │   │   ├── servicerequest/
 │   │   └── shared/
 │   └── src/main/resources/
+├── frontend/                 # Angular dashboard
 ├── .github/workflows/
 └── docker-compose.yml
 ```
@@ -100,6 +102,27 @@ Requirements: Java 21, Maven 3.9+, Docker (to start the local PostgreSQL databas
 3. Check health: `GET http://localhost:8080/api/health`
 
 The default local database configuration is intended for development only. Do not use the sample credentials in production.
+
+## Run the dashboard
+
+Requires Node.js 22.22 or later. Start the API first, then:
+
+```bash
+cd frontend
+npm ci
+npm start
+```
+
+Open `http://localhost:4200`. The development server forwards `/api` to port 8080.
+
+New accounts are `USER`, which cannot see service requests. To create a local support account, register it, then promote it:
+
+```bash
+curl -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"fullName":"Demo Support","email":"support@example.com","password":"choose-a-long-password"}'
+docker compose exec postgres psql -U esp_user -d enterprise_service \
+  -c "UPDATE app_users SET role='SUPPORT' WHERE email='support@example.com'"
+```
 
 ## API overview
 
@@ -168,7 +191,7 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - [x] Kafka event publishing with a transactional outbox and retry tracking
 - [x] Kafka consumer with database-backed idempotency and Testcontainers integration tests
 - [ ] Asynchronous notifications
-- [ ] Angular dashboard and management screens
+- [x] Angular dashboard and management screens
 - [x] JWT authentication and role-based access control
 - [x] Backend CI pipeline with PostgreSQL integration tests
 - [ ] Dockerised full-stack deployment
