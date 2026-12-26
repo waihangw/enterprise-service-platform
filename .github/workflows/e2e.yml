@@ -6,6 +6,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "docker-compose.yml"
+      - ".env.example"
       - ".github/workflows/e2e.yml"
   workflow_dispatch:
 
@@ -15,33 +16,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: maven
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Start PostgreSQL and Kafka
-        run: docker compose up -d --wait
-
-      - name: Build and start the API
-        run: |
-          mvn -B -q -f backend/pom.xml -DskipTests package
-          export JWT_SECRET="$(openssl rand -base64 32)"
-          nohup java -jar backend/target/*.jar > api.log 2>&1 &
-          timeout 90 bash -c 'until curl -s -o /dev/null -X POST localhost:8080/api/auth/token; do sleep 2; done'
-
-      - name: Create the support account
-        run: |
-          curl -fsS -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
-            -d '{"fullName":"Demo Support","email":"support@example.com","password":"e2e-only-password-123"}'
-          docker compose exec -T postgres psql -U esp_user -d enterprise_service -v ON_ERROR_STOP=1 \
-            -c "UPDATE app_users SET role='SUPPORT' WHERE email='support@example.com'"
+      - name: Build and start every service
+        run: docker compose up -d --build --wait --wait-timeout 300
+        env:
+          DEMO_MODE: "true"
+          DEMO_SUPPORT_PASSWORD: e2e-only-password-123
 
       - name: Run browser tests
         env:
@@ -63,9 +48,9 @@ jobs:
           done
           echo "Events were not all published and consumed" && exit 1
 
-      - name: Show API log on failure
+      - name: Show container logs on failure
         if: failure()
-        run: tail -n 200 api.log
+        run: docker compose logs --tail 200
 
       - uses: actions/upload-artifact@v4
         if: always()
