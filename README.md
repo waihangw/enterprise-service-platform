@@ -87,11 +87,21 @@ enterprise-service-platform/
 └── docker-compose.yml
 ```
 
-## Run locally
+## Quick start (Docker)
 
-Requirements: Java 21, Maven 3.9+, Docker (to start the local PostgreSQL database for integration tests).
+Requires Docker with Compose v2.
 
-1. Start PostgreSQL:
+1. Copy `.env.example` to `.env` and set `DEMO_SUPPORT_PASSWORD` (12 to 72 characters).
+2. Run `docker compose up --build`.
+3. Open `http://localhost:4200` and sign in as `support@example.com` with that password.
+
+Demo mode is for your own machine: ports are bound to `127.0.0.1` only. `docker compose down -v` removes the containers and data.
+
+## Run for development
+
+Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL, Kafka and the integration tests).
+
+1. Start PostgreSQL and Kafka:
    ```bash
    docker compose up -d postgres kafka
    ```
@@ -128,9 +138,9 @@ docker compose exec postgres psql -U esp_user -d enterprise_service \
 
 ## End-to-end test
 
-The [End-to-end workflow](.github/workflows/e2e.yml) starts PostgreSQL, Kafka, the API and the dashboard, takes a request from open to closed in a real browser, and checks that each event was published and consumed.
+The [End-to-end workflow](.github/workflows/e2e.yml) builds and starts every container, takes a request from open to closed in a real browser, and checks that each event was published and consumed.
 
-To run it locally, use an empty database, start the API, create the support account with the password in `frontend/e2e/service-request.spec.ts`, then run `npm run e2e` in `frontend/`. It needs Google Chrome.
+To run it locally, start from empty volumes with demo mode on and `DEMO_SUPPORT_PASSWORD` set to the password in `frontend/e2e/service-request.spec.ts`, then run `npm ci && npm run e2e` in `frontend/`. It needs Google Chrome.
 
 ## API overview
 
