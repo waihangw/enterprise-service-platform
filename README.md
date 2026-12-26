@@ -142,6 +142,34 @@ The [End-to-end workflow](.github/workflows/e2e.yml) builds and starts every con
 
 To run it locally, start from empty volumes with demo mode on and `DEMO_SUPPORT_PASSWORD` set to the password in `frontend/e2e/service-request.spec.ts`, then run `npm ci && npm run e2e` in `frontend/`. It needs Google Chrome.
 
+## Kubernetes
+
+Manifests are in `k8s/`. To try them on a local [kind](https://kind.sigs.k8s.io/) cluster (Bash):
+
+```bash
+kind create cluster
+docker build -t esp-api:local backend
+docker build -t esp-web:local frontend
+kind load docker-image esp-api:local esp-web:local
+
+kubectl create namespace esp
+kubectl -n esp create secret generic esp-secrets \
+  --from-literal=db-password="$(openssl rand -hex 16)" \
+  --from-literal=jwt-secret="$(openssl rand -base64 32)" \
+  --from-literal=demo-password="choose-a-long-password"
+kubectl apply -k k8s/overlays/demo
+kubectl -n esp rollout status deployment/api --timeout=5m
+kubectl -n esp port-forward service/web 4200:80
+```
+
+Open `http://localhost:4200` and sign in as `support@example.com`. `kind delete cluster` removes everything.
+
+This is a demo setup: one Kafka broker without persistent storage, one PostgreSQL instance and no ingress or TLS.
+
+## Jenkins pipeline
+
+The `Jenkinsfile` tests both applications and builds their images. From `main`, with the `REGISTRY` parameter set, it also pushes the images and deploys them, rolling back if the rollout fails. Its header lists the tools and credentials it needs. CI validates its syntax; it does not execute the pipeline.
+
 ## API overview
 
 | Method | Endpoint | Description |
