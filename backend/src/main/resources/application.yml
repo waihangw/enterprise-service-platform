@@ -28,6 +28,19 @@ spring:
 server:
   port: ${PORT:8080}
 
+# Metrics are served on their own port, which is not published by Docker Compose.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
 app:
   demo:
     enabled: ${DEMO_MODE:false}

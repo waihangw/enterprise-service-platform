@@ -27,4 +27,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                                            @Param("maxAttempts") int maxAttempts);
 
     long countByPublishedAtIsNull();
+    long countByPublishedAtIsNullAndAttemptsLessThan(int attempts);
+
+    long countByPublishedAtIsNullAndAttemptsGreaterThanEqual(int attempts);
 }
