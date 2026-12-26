@@ -1,93 +1,35 @@
 # Enterprise Service Platform
 
-![Dashboard showing service requests in Open, In progress, Resolved and Closed columns](docs/dashboard.png)
+[![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
+[![Frontend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/frontend-ci.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/frontend-ci.yml)
+[![End-to-end](https://github.com/waihangw/enterprise-service-platform/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/e2e.yml)
+[![Deployment](https://github.com/waihangw/enterprise-service-platform/actions/workflows/deployment.yml/badge.svg?branch=main)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/deployment.yml)
 
-[![Backend CI](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/waihangw/enterprise-service-platform/actions/workflows/backend-ci.yml)
+A full-stack application for managing customer service requests from open to closed, built with Spring Boot, Angular, PostgreSQL and Apache Kafka.
 
-A portfolio-grade enterprise application demonstrating full-stack engineering practices: Spring Boot REST APIs, Clean Architecture-inspired separation, PostgreSQL persistence, event-driven integration, an Angular dashboard, automated tests and CI/CD.
+> This is a personal portfolio project with fictional data. It is not affiliated with or derived from any employer's systems.
 
-> **Status:** In active development. This is a fictional portfolio project and is not affiliated with or derived from any employer's proprietary systems.
+![Status board with requests in Open, In progress, Resolved and Closed columns](docs/dashboard.png)
 
-## Technology
-- Java 21, Spring Boot 3.4
-- Spring Web, Spring Data JPA, Bean Validation
-- Spring Security, OAuth2 Resource Server, JWT (HMAC-SHA256), BCrypt password hashing
-- PostgreSQL
-- Apache Kafka (Spring Kafka, transactional outbox)
-- Maven
-- Docker Compose
-- GitHub Actions
-- Angular 22 dashboard (TypeScript, Vitest)
+## Features
 
-## Current capabilities
-- Angular dashboard: a status board with drag and drop, search, customer and request forms, and a detail panel with history
-- Health endpoint
-- Create and list customers
-- Create and list service requests
-- Enforce service-request lifecycle transitions (`OPEN` → `IN_PROGRESS` → `RESOLVED` → `CLOSED`, with a supported reopen path)
-- Persist status-change audit history
-- Protect updates with optimistic locking
-- Persist versioned service-request integration events in a transactional outbox
-- Publish versioned outbox envelopes to Kafka with retry tracking and duplicate-safe event IDs
-- Consume Kafka events and record processed event IDs atomically, making duplicate delivery safe
-- Retry failed Kafka deliveries with bounded backoff and route exhausted messages to a dedicated dead-letter topic (`.DLT`)
-- Validate request payloads and return consistent API errors
-- Manage PostgreSQL schema with Flyway migrations
-- Register accounts with BCrypt-hashed passwords and issue short-lived JWT access tokens
-- Enforce stateless, role-based API access (`USER`, `SUPPORT`, `ADMIN`); public registration can only create `USER` accounts
+- **Status board:** drag and drop, search, and forms for new customers and requests
+- **Controlled lifecycle:** only valid status changes are accepted, and each one is recorded in the request history
+- **Reliable events:** a transactional outbox publishes to Kafka, with retries, duplicate-safe consumption and a dead-letter topic
+- **Security:** JWT authentication, BCrypt password hashing and role-based access
+- **Operations:** Docker Compose, Kubernetes manifests, a Jenkins pipeline and Grafana monitoring
 
-## Architecture
+## Screenshots
 
-The backend follows a pragmatic layered architecture, organised by business capability:
+| Request detail and history | Sign in |
+|---|---|
+| ![Detail panel with a note field and status history](docs/request-detail.png) | ![Sign-in page showing the request lifecycle](docs/sign-in.png) |
 
-- **API layer:** REST controllers own HTTP routing, request validation and response mapping.
-- **Application layer:** service classes coordinate use cases and transaction boundaries.
-- **Shared layer:** cross-cutting API concerns such as health checks and exception handling.
-- **Persistence layer:** Spring Data repositories isolate database access.
-- **Domain/persistence model:** entities represent customer and service-request state; lifecycle rules reject invalid transitions.
-- **Audit trail:** each request creation and status transition is recorded in the same transaction.
-- **Event delivery:** service-request events are written to a PostgreSQL outbox in the same transaction as the business change. A scheduled publisher claims rows using `FOR UPDATE SKIP LOCKED`, publishes them to Kafka, and records broker acknowledgement.
-- **Concurrency:** service requests use JPA optimistic locking to avoid silent lost updates. Outbox workers use row-level locking to avoid concurrent publishers claiming the same pending event.
-- **Schema management:** Flyway owns database schema changes; Hibernate validates mappings rather than mutating schemas.
-- **Security:** stateless JWT bearer authentication, BCrypt password hashing, explicit endpoint role policies and externally configurable signing secret. Public self-registration cannot assign elevated roles.
+**Grafana monitoring**
 
-The outbox publisher provides **at-least-once delivery**: if Kafka accepts a message but the database transaction fails before recording `published_at`, the message may be sent again. The UUID event ID is included in the versioned envelope, and the service-request ID is the Kafka message key so events for one request share a partition. Only the oldest unpublished event of a request is eligible for publishing. The consumer validates the key against the envelope and uses PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` with a primary-key constraint to ensure each event ID is recorded once, including concurrent duplicate deliveries. Invalid messages go straight to the dead-letter topic. Other consumer failures are retried twice by default with a one-second fixed delay; after retries are exhausted, the original message and diagnostic headers are published to the source topic's `.DLT` companion topic. Retry count, delay and DLT suffix are configurable through environment variables. Failed sends are retried with exponential backoff (up to 20 attempts by default), with the attempt count and last error recorded. An event that exhausts its attempts stays in the table and holds back later events for that request until an operator resets it.
+![Grafana dashboard with API traffic, response time, heap and outbox backlog](docs/grafana.png)
 
-Controllers do not call repositories directly. Read-only use cases use read-only transactions. Service-request listing uses an explicit entity graph so the customer relationship is fetched for response mapping without globally changing the entity association to eager loading.
-
-### Test strategy
-
-- JUnit 5 and Mockito unit tests cover application-service rules, status transitions and controller delegation/mapping.
-- Authentication integration tests verify registration, password hashing, token issuance, unauthorized access and role enforcement.
-- PostgreSQL integration tests run against a dedicated PostgreSQL service in CI (and the local Docker Compose database during development), exercising real migrations, persistence, REST endpoints, validation, status transitions, audit history and transactional outbox persistence.
-- Outbox publisher unit tests verify broker acknowledgement handling and retry recording.
-- Kafka consumer integration tests use Testcontainers to run a real Kafka broker, verify event consumption, prove duplicate delivery is persisted only once, and verify malformed events reach the dead-letter topic after retry handling.
-- JaCoCo generates an HTML/XML coverage report during Maven `verify`.
-- GitHub Actions runs `mvn clean verify` against a PostgreSQL 16 service and uploads the JaCoCo report as a workflow artifact.
-
-Run tests and generate coverage locally:
-
-```bash
-cd backend
-mvn clean verify
-```
-
-Open `backend/target/site/jacoco/index.html` to inspect line and branch coverage. Coverage is a measurement, not proof of correctness; important business rules and failure paths should have explicit tests.
-
-```text
-enterprise-service-platform/
-├── backend/
-│   ├── src/main/java/com/waihang/esp/
-│   │   ├── customer/
-│   │   ├── servicerequest/
-│   │   └── shared/
-│   └── src/main/resources/
-├── frontend/                 # Angular dashboard
-├── .github/workflows/
-└── docker-compose.yml
-```
-
-## Quick start (Docker)
+## Quick start
 
 Requires Docker with Compose v2.
 
@@ -95,29 +37,75 @@ Requires Docker with Compose v2.
 2. Run `docker compose up --build`.
 3. Open `http://localhost:4200` and sign in as `support@example.com` with that password.
 
-Demo mode is for your own machine: ports are bound to `127.0.0.1` only. `docker compose down -v` removes the containers and data.
+Demo mode is for your own machine: ports are bound to `127.0.0.1` only. `docker compose down -v` removes the containers **and their data**.
+
+## Technology
+
+| Area | Tools |
+|---|---|
+| Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA, Flyway |
+| Frontend | Angular 22, TypeScript |
+| Data and messaging | PostgreSQL 16, Apache Kafka |
+| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright, JaCoCo |
+| Delivery and monitoring | Docker Compose, Kubernetes, Jenkins, GitHub Actions, Prometheus, Grafana |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser[Angular dashboard] -->|REST with JWT| api[Spring Boot API]
+    api -->|business change and event<br/>in one transaction| db[(PostgreSQL)]
+    db -->|outbox publisher| kafka[[Kafka]]
+    kafka --> consumer[Event consumer]
+    consumer -->|record processed event once| db
+    consumer -.->|after failed retries| dlt[[Dead-letter topic]]
+    prometheus[Prometheus] -->|scrapes metrics| api
+    grafana[Grafana] --> prometheus
+```
+
+The publisher, consumer and API run in the same Spring Boot application, organised by business capability: controllers handle HTTP, services own use cases and transactions, and repositories handle data access.
+
+### Design decisions
+
+- **Transactional outbox:** an event is saved with the change that caused it, so a Kafka outage cannot lose it.
+- **At-least-once delivery:** an event may be sent twice. The consumer records each event ID under a primary key, so a repeat has no effect.
+- **Ordering:** the service-request ID is the Kafka key, and only a request's oldest unpublished event is eligible to be sent.
+- **Retries:** publishing backs off exponentially, up to 20 attempts by default. An exhausted event holds back later events for that request until an operator resets it.
+- **Failed consumption:** invalid messages go straight to the `.DLT` topic. Other failures are retried twice first.
+- **Concurrency:** optimistic locking prevents lost updates, and `FOR UPDATE SKIP LOCKED` stops two publishers claiming the same event.
+
+## Testing
+
+| Level | What it checks |
+|---|---|
+| Unit | Business rules, controllers, outbox publisher and consumer |
+| Integration | Authentication, roles and persistence on PostgreSQL; event handling on a real Kafka broker |
+| Frontend | Sign-in, permissions and status rules |
+| End-to-end | A request from open to closed in a browser, with every event published and consumed |
+| Deployment | Browser tests on a temporary Kubernetes cluster, and Jenkinsfile syntax |
+
+```bash
+cd backend && mvn clean verify       # needs PostgreSQL and Docker running
+cd frontend && npm ci && npm test
+```
+
+The backend coverage report is written to `backend/target/site/jacoco/index.html`.
+
+For a local end-to-end run, start the Compose stack from empty volumes with `DEMO_SUPPORT_PASSWORD` set to the value in `frontend/e2e/service-request.spec.ts`, then run `npm run e2e` in `frontend/`. It needs Google Chrome.
 
 ## Run for development
 
-Requirements: Java 21, Maven 3.9+, Docker (for PostgreSQL, Kafka and the integration tests).
+Requirements: Java 21, Maven 3.9+, Node.js 22.22+ and Docker.
 
-1. Start PostgreSQL and Kafka:
-   ```bash
-   docker compose up -d postgres kafka
-   ```
-2. Start the API:
-   ```bash
-   export JWT_SECRET="$(openssl rand -base64 32)"
-   cd backend
-   mvn spring-boot:run
-   ```
-3. Check health: `GET http://localhost:8080/api/health`
+```bash
+docker compose up -d postgres kafka
 
-The default local database configuration is intended for development only. Do not use the sample credentials in production.
+export JWT_SECRET="$(openssl rand -base64 32)"
+export DEMO_MODE=true DEMO_SUPPORT_PASSWORD="choose-a-long-password"
+cd backend && mvn spring-boot:run
+```
 
-## Run the dashboard
-
-Requires Node.js 22.22 or later. Start the API first, then:
+In a second terminal:
 
 ```bash
 cd frontend
@@ -125,22 +113,15 @@ npm ci
 npm start
 ```
 
-Open `http://localhost:4200`. The development server forwards `/api` to port 8080.
+The dashboard is at `http://localhost:4200` and forwards `/api` to the API on port 8080. The default database credentials are for local development only.
 
-New accounts are `USER`, which cannot see service requests. To create a local support account, register it, then promote it:
+## Monitoring
 
 ```bash
-curl -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"fullName":"Demo Support","email":"support@example.com","password":"choose-a-long-password"}'
-docker compose exec postgres psql -U esp_user -d enterprise_service \
-  -c "UPDATE app_users SET role='SUPPORT' WHERE email='support@example.com'"
+docker compose --profile monitoring up --build
 ```
 
-## End-to-end test
-
-The [End-to-end workflow](.github/workflows/e2e.yml) builds and starts every container, takes a request from open to closed in a real browser, and checks that each event was published and consumed.
-
-To run it locally, start from empty volumes with demo mode on and `DEMO_SUPPORT_PASSWORD` set to the password in `frontend/e2e/service-request.spec.ts`, then run `npm ci && npm run e2e` in `frontend/`. It needs Google Chrome.
+Grafana is at `http://localhost:3000` (read-only, no login) and Prometheus at `http://localhost:9090`, both reachable only from your machine. The API serves metrics on port 8081, apart from the public API. There are no alerts or long-term storage.
 
 ## Kubernetes
 
@@ -168,17 +149,20 @@ This is a demo setup: one Kafka broker without persistent storage, one PostgreSQ
 
 ## Jenkins pipeline
 
-The `Jenkinsfile` tests both applications and builds their images. From `main`, with the `REGISTRY` parameter set, it also pushes the images and deploys them, rolling back if the rollout fails. Its header lists the tools and credentials it needs. CI validates its syntax; it does not execute the pipeline.
+The `Jenkinsfile` tests both applications and builds their images. From `main`, with the `REGISTRY` parameter set, it also pushes the images and deploys them, rolling back if the rollout fails. Its header lists the tools and credentials it needs. CI validates its syntax but does not execute the pipeline.
 
-## Monitoring
+## Project structure
 
-```bash
-docker compose --profile monitoring up --build
+```text
+enterprise-service-platform/
+├── backend/        # Spring Boot API: customer, servicerequest, outbox, consumer, security
+├── frontend/       # Angular dashboard and Playwright tests
+├── k8s/            # Kubernetes manifests
+├── monitoring/     # Prometheus and Grafana configuration
+├── jenkins/        # Image used to validate the Jenkinsfile
+├── Jenkinsfile
+└── docker-compose.yml
 ```
-
-Grafana at `http://localhost:3000` opens on a dashboard showing request rate, errors, response time, Java heap and the outbox backlog. It is read-only and needs no login. Prometheus is at `http://localhost:9090`. Both are reachable only from your machine.
-
-The API serves metrics on port 8081 (`MANAGEMENT_PORT`), separate from the public API. Set up monitoring for demo use only: there are no alerts or long-term storage, and it is not part of the Kubernetes manifests. Stop it with `docker compose --profile monitoring down`.
 
 ## API overview
 
@@ -238,27 +222,13 @@ Invalid transitions return `409 Conflict`. Every creation and successful status 
 - Set a unique, randomly generated Base64 JWT signing key of at least 256 bits using `JWT_SECRET`. There is no default, so the application will not start without it.
 
 ## Roadmap
-- [x] Spring Boot project foundation and PostgreSQL integration
-- [x] Customer and service-request REST API foundations
-- [x] Unit tests with JUnit 5 and Mockito
-- [x] PostgreSQL integration tests using a dedicated PostgreSQL CI service
-- [x] Request lifecycle rules and transactional audit history
-- [x] Flyway schema migrations and optimistic locking
-- [x] Kafka event publishing with a transactional outbox and retry tracking
-- [x] Kafka consumer with database-backed idempotency and Testcontainers integration tests
-- [ ] Asynchronous notifications
-- [x] Angular dashboard and management screens
-- [x] JWT authentication and role-based access control
-- [x] Backend CI pipeline with PostgreSQL integration tests
-- [ ] Dockerised full-stack deployment
-- [ ] OpenAPI documentation and architecture diagrams
 
-## Engineering principles
-- Keep HTTP, business logic and persistence concerns separated.
-- Validate input at API boundaries.
-- Avoid exposing persistence entities as public API contracts.
-- Add tests alongside each business capability.
-- Keep secrets out of source control.
+- [ ] Asynchronous notifications
+- [ ] Pagination and login rate limiting
+- [ ] Link user accounts to customer records
+- [ ] OpenAPI documentation
+- [ ] Python API regression and performance tests
 
 ## License
-MIT
+
+[MIT](LICENSE)
